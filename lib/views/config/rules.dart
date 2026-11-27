@@ -17,6 +17,14 @@ class AddedRulesView extends ConsumerStatefulWidget {
 
 class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
   final _key = utils.id;
+  bool _isSelecting = false;
+
+  void _exitSelecting() {
+    ref.read(itemsProvider(_key).notifier).value = {};
+    setState(() {
+      _isSelecting = false;
+    });
+  }
 
   Future<void> _handleAddOrUpdate([Rule? rule]) async {
     final res = await globalState.showCommonDialog<Rule>(
@@ -26,6 +34,45 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
       return;
     }
     ref.read(globalRulesProvider.notifier).put(res);
+  }
+
+  void _handleTogglePreset(RulePreset preset, bool enabled) {
+    final notifier = ref.read(globalRulesProvider.notifier);
+    final rules = notifier.value;
+    if (enabled) {
+      for (final rule in preset.missingRules(rules)) {
+        notifier.put(rule);
+      }
+    } else {
+      notifier.delAll(preset.matchingIds(rules));
+    }
+  }
+
+  bool _isInvalidTarget(Rule rule) {
+    final target = rule.ruleTarget ?? '';
+    return !ref.read(groupsProvider).any((group) => group.name == target);
+  }
+
+  Widget _buildPresets(List<Rule> rules) {
+    final appLocalizations = context.appLocalizations;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListHeader(
+          title: appLocalizations.commonServices,
+          subTitle: appLocalizations.commonServicesDesc,
+        ),
+        for (final preset in rulePresets)
+          ListItem.toggle(
+            title: Text(preset.title),
+            value: preset.isEnabledIn(rules),
+            onChanged: (value) {
+              _handleTogglePreset(preset, value);
+            },
+          ),
+        ListHeader(title: appLocalizations.customRules),
+      ],
+    );
   }
 
   void _handleSelected(int ruleId) {
@@ -58,7 +105,7 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
     }
     final selectedRules = ref.read(itemsProvider(_key));
     ref.read(globalRulesProvider.notifier).delAll(selectedRules.cast<int>());
-    ref.read(itemsProvider(_key).notifier).value = {};
+    _exitSelecting();
   }
 
   @override
@@ -66,10 +113,11 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
     final appLocalizations = context.appLocalizations;
     final rules = ref.watch(globalRulesProvider).value ?? [];
     final selectedRules = ref.watch(itemsProvider(_key));
+    final isSelecting = _isSelecting || selectedRules.isNotEmpty;
     return CommonPopScope(
       onPop: (_) {
-        if (selectedRules.isNotEmpty) {
-          ref.read(itemsProvider(_key).notifier).value = {};
+        if (isSelecting) {
+          _exitSelecting();
           return false;
         }
         Navigator.of(context).pop();
@@ -88,59 +136,96 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
             ),
             const SizedBox(width: 2),
           ],
-          CommonMinFilledButtonTheme(
-            child: selectedRules.isNotEmpty
-                ? FilledButton(
-                    onPressed: _handleSelectAll,
-                    child: Text(appLocalizations.selectAll),
-                  )
-                : FilledButton.tonal(
-                    onPressed: () {
-                      _handleAddOrUpdate();
-                    },
-                    child: Text(appLocalizations.add),
-                  ),
-          ),
+          if (isSelecting) ...[
+            CommonMinFilledButtonTheme(
+              child: FilledButton.tonal(
+                onPressed: _handleSelectAll,
+                child: Text(appLocalizations.selectAll),
+              ),
+            ),
+            const SizedBox(width: 2),
+            CommonMinFilledButtonTheme(
+              child: FilledButton(
+                onPressed: _exitSelecting,
+                child: Text(appLocalizations.finishSelect),
+              ),
+            ),
+          ] else ...[
+            if (rules.isNotEmpty) ...[
+              CommonMinFilledButtonTheme(
+                child: TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _isSelecting = true;
+                    });
+                  },
+                  child: Text(appLocalizations.selectRules),
+                ),
+              ),
+              const SizedBox(width: 2),
+            ],
+            CommonMinFilledButtonTheme(
+              child: FilledButton.tonal(
+                onPressed: () {
+                  _handleAddOrUpdate();
+                },
+                child: Text(appLocalizations.add),
+              ),
+            ),
+          ],
           const SizedBox(width: 8),
         ],
-        body: rules.isEmpty
-            ? NullStatus(
-                label: appLocalizations.nullTip(appLocalizations.rule),
-                illustration: const RuleEmptyIllustration(),
-              )
-            : ReorderableList(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 16,
-                  horizontal: 16,
-                ),
-                itemBuilder: (context, index) {
-                  final rule = rules[index];
-                  final position = ItemPosition.get(index, rules.length);
-                  return ReorderableDelayedDragStartListener(
-                    key: ObjectKey(rule),
-                    index: index,
-                    child: ItemPositionProvider(
-                      position: position,
-                      child: RuleItem(
-                        hasMatch: true,
-                        isEditing: selectedRules.isNotEmpty,
-                        rule: rule,
-                        isSelected: selectedRules.contains(rule.id),
-                        onSelected: () {
-                          _handleSelected(rule.id);
-                        },
-                        onEdit: (Rule rule) {
-                          _handleAddOrUpdate(rule);
-                        },
-                      ),
-                    ),
-                  );
-                },
-                itemExtent: ruleItemHeight,
-                itemCount: rules.length,
-                onReorderItem: ref.read(globalRulesProvider.notifier).order,
-              ),
+        body: Column(
+          children: [
+            _buildPresets(rules),
+            Expanded(child: _buildRuleList(rules, selectedRules, isSelecting)),
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _buildRuleList(
+    List<Rule> rules,
+    Set<dynamic> selectedRules,
+    bool isSelecting,
+  ) {
+    final appLocalizations = context.appLocalizations;
+    return rules.isEmpty
+        ? NullStatus(
+            label: appLocalizations.nullTip(appLocalizations.rule),
+            illustration: const RuleEmptyIllustration(),
+          )
+        : ReorderableList(
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+            itemBuilder: (context, index) {
+              final rule = rules[index];
+              final position = ItemPosition.get(index, rules.length);
+              return ReorderableDelayedDragStartListener(
+                key: ObjectKey(rule),
+                index: index,
+                child: ItemPositionProvider(
+                  position: position,
+                  child: RuleItem(
+                    hasMatch: true,
+                    isEditing: isSelecting,
+                    showCheckBox: isSelecting,
+                    rule: rule,
+                    isSelected: selectedRules.contains(rule.id),
+                    onSelected: () {
+                      _handleSelected(rule.id);
+                    },
+                    onEdit: (Rule rule) {
+                      _handleAddOrUpdate(rule);
+                    },
+                    checkInvalidHandler: _isInvalidTarget,
+                  ),
+                ),
+              );
+            },
+            itemExtent: ruleItemHeight,
+            itemCount: rules.length,
+            onReorderItem: ref.read(globalRulesProvider.notifier).order,
+          );
   }
 }

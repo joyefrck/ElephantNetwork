@@ -326,11 +326,22 @@ class ListItem<T> extends StatelessWidget {
        leading = null,
        onTap = null;
 
-  Widget _buildListTile({
+  Widget _buildListTile(
+    BuildContext context, {
     void Function()? onTap,
     Widget? trailing,
     Widget? leading,
   }) {
+    final tileLayout = ListItemTileScope.layoutOf(context);
+    if (tileLayout != null) {
+      return _ListItemGridTile(
+        layout: tileLayout,
+        leading: leading ?? this.leading,
+        title: title,
+        subtitle: subtitle,
+        onTap: onTap,
+      );
+    }
     return ListTile(
       key: key,
       dense: dense,
@@ -381,7 +392,7 @@ class ListItem<T> extends StatelessWidget {
               action();
             }
 
-            return _buildListTile(onTap: openAction);
+            return _buildListTile(context, onTap: openAction);
           },
           onClosed: onChanged,
           openBuilder: (_, action) {
@@ -392,6 +403,7 @@ class ListItem<T> extends StatelessWidget {
         final child = nextDelegate.widget;
 
         return _buildListTile(
+          context,
           onTap: () {
             showExtend(
               context,
@@ -408,6 +420,7 @@ class ListItem<T> extends StatelessWidget {
       case final _OptionsAction options:
         final optionsDelegate = options as _OptionsAction<T>;
         return _buildListTile(
+          context,
           onTap: () async {
             final value = await globalState.showCommonDialog<T>(
               child: OptionsDialog<T>(
@@ -422,6 +435,7 @@ class ListItem<T> extends StatelessWidget {
         );
       case final _InputAction inputDelegate:
         return _buildListTile(
+          context,
           onTap: () async {
             final value = await globalState.showCommonDialog<String>(
               child: InputDialog(
@@ -442,6 +456,7 @@ class ListItem<T> extends StatelessWidget {
         );
       case final _CheckboxAction checkboxDelegate:
         return _buildListTile(
+          context,
           onTap: checkboxDelegate.onChanged == null
               ? null
               : () {
@@ -454,6 +469,7 @@ class ListItem<T> extends StatelessWidget {
         );
       case final _ToggleAction toggleAction:
         return _buildListTile(
+          context,
           onTap: toggleAction.onChanged == null
               ? null
               : () {
@@ -467,6 +483,7 @@ class ListItem<T> extends StatelessWidget {
       case final _RadioAction radio:
         final radioDelegate = radio as _RadioAction<T>;
         return _buildListTile(
+          context,
           onTap: radioDelegate.onTap,
           leading: Radio<T>(
             visualDensity: VisualDensity.compact,
@@ -477,7 +494,7 @@ class ListItem<T> extends StatelessWidget {
           trailing: trailing,
         );
       case _DefaultAction():
-        return _buildListTile(onTap: onTap);
+        return _buildListTile(context, onTap: onTap);
     }
   }
 }
@@ -536,6 +553,180 @@ class ListHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+enum ListItemTileLayout { horizontal, vertical }
+
+class ListItemTileScope extends InheritedWidget {
+  final ListItemTileLayout layout;
+
+  const ListItemTileScope({
+    super.key,
+    required this.layout,
+    required super.child,
+  });
+
+  static ListItemTileLayout? layoutOf(BuildContext context) {
+    return context.getInheritedWidgetOfExactType<ListItemTileScope>()?.layout;
+  }
+
+  @override
+  bool updateShouldNotify(ListItemTileScope oldWidget) {
+    return layout != oldWidget.layout;
+  }
+}
+
+class _ListItemGridTile extends StatelessWidget {
+  final ListItemTileLayout layout;
+  final Widget? leading;
+  final Widget title;
+  final Widget? subtitle;
+  final VoidCallback? onTap;
+
+  const _ListItemGridTile({
+    required this.layout,
+    required this.leading,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  Widget _buildIcon(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    return Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colorScheme.primary.opacity10,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: IconTheme.merge(
+        data: IconThemeData(color: colorScheme.primary, size: 18),
+        child: leading ?? const SizedBox.shrink(),
+      ),
+    );
+  }
+
+  Widget _buildTitle(BuildContext context, {TextAlign? textAlign}) {
+    return DefaultTextStyle.merge(
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: textAlign,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        color: context.colorScheme.onSurface,
+      ),
+      child: title,
+    );
+  }
+
+  Widget _buildHorizontal(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          _buildIcon(context),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildTitle(context),
+                if (subtitle != null)
+                  DefaultTextStyle.merge(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                    child: subtitle!,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVertical(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 76),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _buildIcon(context),
+          const SizedBox(height: 6),
+          _buildTitle(context, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CommonCard(
+      radius: 10,
+      onPressed: onTap,
+      child: SizedBox(
+        width: double.infinity,
+        child: switch (layout) {
+          ListItemTileLayout.horizontal => _buildHorizontal(context),
+          ListItemTileLayout.vertical => _buildVertical(context),
+        },
+      ),
+    );
+  }
+}
+
+class ListItemGrid extends StatelessWidget {
+  final List<Widget> children;
+
+  const ListItemGrid({super.key, required this.children});
+
+  static const _spacing = 8.0;
+  static const _minTileWidth = 220.0;
+  static const _verticalBreakpoint = 600.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final isVertical = maxWidth < _verticalBreakpoint;
+        final columns = isVertical
+            ? 3
+            : ((maxWidth + _spacing) ~/ (_minTileWidth + _spacing)).clamp(2, 4);
+        final width = (maxWidth - _spacing * (columns - 1)) / columns;
+        final layout = isVertical
+            ? ListItemTileLayout.vertical
+            : ListItemTileLayout.horizontal;
+        return Wrap(
+          spacing: _spacing,
+          runSpacing: _spacing,
+          children: [
+            for (final child in children)
+              SizedBox(
+                width: width,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: ListItemTileScope(layout: layout, child: child),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -789,6 +980,7 @@ class SelectedDecorationListItem extends StatelessWidget {
   final Widget? leading;
   final bool invalid;
   final double? minVerticalPadding;
+  final bool showCheckBox;
 
   const SelectedDecorationListItem({
     super.key,
@@ -802,6 +994,7 @@ class SelectedDecorationListItem extends StatelessWidget {
     this.minVerticalPadding,
     this.subtitle,
     this.leading,
+    this.showCheckBox = true,
   });
 
   @override
@@ -809,7 +1002,7 @@ class SelectedDecorationListItem extends StatelessWidget {
     return DecorationListItem(
       title: title,
       minVerticalPadding: minVerticalPadding,
-      contentPadding: const EdgeInsets.only(left: 16, right: 0),
+      contentPadding: EdgeInsets.only(left: 16, right: showCheckBox ? 0 : 16),
       isSelected: isSelected,
       invalid: invalid,
       leading: leading,
@@ -822,13 +1015,15 @@ class SelectedDecorationListItem extends StatelessWidget {
         onPressed();
       },
       subtitle: subtitle,
-      trailing: CommonCheckBox(
-        value: isSelected,
-        isCircle: true,
-        onChanged: (_) {
-          onSelected();
-        },
-      ),
+      trailing: showCheckBox
+          ? CommonCheckBox(
+              value: isSelected,
+              isCircle: true,
+              onChanged: (_) {
+                onSelected();
+              },
+            )
+          : null,
     );
   }
 }

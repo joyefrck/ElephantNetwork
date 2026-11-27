@@ -405,6 +405,42 @@ extension RuleActionExt on RuleAction {
     RuleAction.RULE_SET,
   ].contains(this);
 
+  String get example => switch (this) {
+    RuleAction.DOMAIN => 'gemini.google.com',
+    RuleAction.DOMAIN_SUFFIX => 'googleapis.com',
+    RuleAction.DOMAIN_KEYWORD => 'google',
+    RuleAction.DOMAIN_REGEX => r'^.*\.google\.com$',
+    RuleAction.GEOSITE => 'google',
+    RuleAction.IP_CIDR => '192.168.0.0/16',
+    RuleAction.IP_CIDR6 => '2001:db8::/32',
+    RuleAction.IP_SUFFIX => '8.8.8.8/24',
+    RuleAction.IP_ASN => '15169',
+    RuleAction.GEOIP => 'CN',
+    RuleAction.SRC_GEOIP => 'CN',
+    RuleAction.SRC_IP_ASN => '9808',
+    RuleAction.SRC_IP_CIDR => '192.168.1.201/32',
+    RuleAction.SRC_IP_SUFFIX => '192.168.1.201/8',
+    RuleAction.DST_PORT => '80/443/8000-9000',
+    RuleAction.SRC_PORT => '7777',
+    RuleAction.IN_PORT => '7890',
+    RuleAction.IN_TYPE => 'TUN',
+    RuleAction.IN_USER => 'user1/user2',
+    RuleAction.IN_NAME => 'mixed-in',
+    RuleAction.PROCESS_PATH => '/usr/bin/curl',
+    RuleAction.PROCESS_PATH_REGEX => r'.*/bin/curl$',
+    RuleAction.PROCESS_NAME => 'curl',
+    RuleAction.PROCESS_NAME_REGEX => r'(?i)^curl.*',
+    RuleAction.UID => '1001',
+    RuleAction.NETWORK => 'udp',
+    RuleAction.DSCP => '4',
+    RuleAction.RULE_SET => 'my-rules',
+    RuleAction.AND => '((DOMAIN-SUFFIX,google.com),(NETWORK,udp))',
+    RuleAction.OR => '((DOMAIN,a.com),(DOMAIN,b.com))',
+    RuleAction.NOT => '((GEOIP,CN))',
+    RuleAction.SUB_RULE => '(NETWORK,tcp)',
+    RuleAction.MATCH => '',
+  };
+
   String getDesc(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     return switch (this) {

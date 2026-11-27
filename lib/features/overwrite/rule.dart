@@ -22,6 +22,7 @@ class RuleItem extends StatelessWidget {
   final void Function() onSelected;
   final void Function(Rule rule) onEdit;
   final bool Function(Rule rule)? checkInvalidHandler;
+  final bool showCheckBox;
 
   const RuleItem({
     super.key,
@@ -32,6 +33,7 @@ class RuleItem extends StatelessWidget {
     this.checkInvalidHandler,
     this.isEditing = false,
     this.hasMatch = false,
+    this.showCheckBox = true,
   });
 
   VM2<bool, Color?> _checkInvalid(BuildContext context) {
@@ -87,6 +89,7 @@ class RuleItem extends StatelessWidget {
       minVerticalPadding: 0,
       isSelected: isSelected,
       isEditing: isEditing,
+      showCheckBox: showCheckBox,
       horizontalTitleGap: 0,
       invalid: invalid,
       onSelected: () {
@@ -110,7 +113,7 @@ class RuleItem extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        rule.ruleAction.name,
+                        rule.ruleAction.value,
                         style: style.copyWith(
                           fontSize: context.textTheme.bodyLarge?.fontSize,
                         ),
@@ -144,7 +147,9 @@ class RuleItem extends StatelessWidget {
                 if (invalid) _buildInfoWidget(context),
                 if (rule.realTarget != null)
                   Text(
-                    rule.realTarget!,
+                    rule.ruleAction == RuleAction.SUB_RULE
+                        ? rule.realTarget!
+                        : ruleTargetLabel(context, rule.realTarget!),
                     style: context.textTheme.bodyMedium?.toJetBrainsMono
                         .copyWith(color: vm2.b),
                   ),
@@ -191,6 +196,18 @@ class RuleStatusItem extends StatelessWidget {
   }
 }
 
+String ruleTargetLabel(BuildContext context, String target) {
+  final appLocalizations = context.appLocalizations;
+  return switch (target.toUpperCase()) {
+    ruleTargetProxy => appLocalizations.ruleTargetProxy,
+    'DIRECT' => appLocalizations.ruleTargetDirect,
+    'REJECT' => appLocalizations.ruleTargetReject,
+    _ => target,
+  };
+}
+
+const ruleTargetProxy = 'MATCH';
+
 class AddOrEditRuleDialog extends StatefulWidget {
   final Rule? rule;
 
@@ -202,11 +219,10 @@ class AddOrEditRuleDialog extends StatefulWidget {
 
 class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
   late RuleAction _ruleAction;
-  final _ruleTargetController = TextEditingController();
+  late String _ruleTarget;
   final _contentController = TextEditingController();
   bool _noResolve = false;
   bool _src = false;
-  List<DropdownMenuEntry> _targetItems = [];
   final _formKey = GlobalKey<FormState>();
 
   @override
@@ -215,26 +231,33 @@ class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
     super.initState();
   }
 
+  @override
+  void dispose() {
+    _contentController.dispose();
+    super.dispose();
+  }
+
   void _initState() {
-    _targetItems = [
-      ...RuleTarget.values.map(
-        (item) => DropdownMenuEntry(value: item.name, label: item.name),
-      ),
-      const DropdownMenuEntry(value: 'MATCH', label: 'MATCH'),
-    ];
     final rule = widget.rule;
     if (rule != null) {
       _ruleAction = rule.ruleAction;
       _contentController.text = rule.content ?? '';
-      _ruleTargetController.text = rule.ruleTarget ?? '';
+      _ruleTarget = rule.ruleTarget ?? ruleTargetProxy;
       _noResolve = rule.noResolve;
       _src = rule.src;
       return;
     }
     _ruleAction = RuleAction.addedRuleActions.first;
-    if (_targetItems.isNotEmpty) {
-      _ruleTargetController.text = _targetItems.first.value;
-    }
+    _ruleTarget = ruleTargetProxy;
+  }
+
+  List<String> _targetValues() {
+    return {
+      ruleTargetProxy,
+      RuleTarget.DIRECT.name,
+      RuleTarget.REJECT.name,
+      _ruleTarget,
+    }.toList();
   }
 
   @override
@@ -254,7 +277,7 @@ class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
       id: widget.rule?.id ?? snowflake.id,
       ruleAction: _ruleAction,
       content: _contentController.text,
-      ruleTarget: _ruleTargetController.text,
+      ruleTarget: _ruleTarget,
       noResolve: _noResolve,
       src: _src,
     );
@@ -290,13 +313,14 @@ class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  FilledButton.tonal(
-                    onPressed: () async {
+                  InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: () async {
                       _ruleAction =
                           await globalState.showCommonDialog<RuleAction>(
                             filter: false,
                             child: OptionsDialog<RuleAction>(
-                              title: appLocalizations.ruleName,
+                              title: appLocalizations.ruleType,
                               options: RuleAction.addedRuleActions,
                               textBuilder: (item) => item.value,
                               value: _ruleAction,
@@ -305,7 +329,17 @@ class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
                           _ruleAction;
                       setState(() {});
                     },
-                    child: Text(_ruleAction.value),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        border: const OutlineInputBorder(),
+                        labelText: appLocalizations.ruleType,
+                        suffixIcon: const Icon(Icons.arrow_drop_down),
+                      ),
+                      child: Text(
+                        _ruleAction.value,
+                        style: context.textTheme.bodyLarge,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 24),
                   TextFormField(
@@ -320,6 +354,7 @@ class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
                     decoration: InputDecoration(
                       border: const OutlineInputBorder(),
                       labelText: appLocalizations.content,
+                      hintText: _ruleAction.example,
                     ),
                     validator: (_) {
                       if (_contentController.text.isEmpty) {
@@ -331,26 +366,26 @@ class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
                     },
                   ),
                   const SizedBox(height: 24),
-                  FormField<String>(
-                    validator: (_) {
-                      if (_ruleTargetController.text.isEmpty) {
-                        return appLocalizations.emptyTip(
-                          appLocalizations.ruleTarget,
-                        );
-                      }
-                      return null;
-                    },
-                    builder: (filed) {
-                      return DropdownMenu(
-                        controller: _ruleTargetController,
-                        label: Text(appLocalizations.ruleTarget),
-                        width: 200,
-                        menuHeight: 250,
-                        enableFilter: false,
-                        enableSearch: false,
-                        dropdownMenuEntries: _targetItems,
-                        errorText: filed.errorText,
-                      );
+                  DropdownMenu<String>(
+                    initialSelection: _ruleTarget,
+                    label: Text(appLocalizations.ruleTarget),
+                    width: constraints.maxWidth,
+                    menuHeight: 250,
+                    requestFocusOnTap: false,
+                    enableFilter: false,
+                    enableSearch: false,
+                    dropdownMenuEntries: [
+                      for (final target in _targetValues())
+                        DropdownMenuEntry(
+                          value: target,
+                          label: ruleTargetLabel(context, target),
+                        ),
+                    ],
+                    onSelected: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _ruleTarget = value;
+                      });
                     },
                   ),
                   if (_ruleAction.hasParams) ...[
@@ -400,11 +435,52 @@ class _AddOrEditRuleDialogState extends State<AddOrEditRuleDialog> {
                     ),
                   ],
                   const SizedBox(height: 20),
+                  _RuleActionTip(ruleAction: _ruleAction),
                 ],
               );
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _RuleActionTip extends StatelessWidget {
+  final RuleAction ruleAction;
+
+  const _RuleActionTip({required this.ruleAction});
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final example = ruleAction.example;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ruleAction.getDesc(context),
+            style: context.textTheme.bodyMedium,
+          ),
+          if (example.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            SelectableText(
+              '${appLocalizations.ruleExample}: $example',
+              style: context.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

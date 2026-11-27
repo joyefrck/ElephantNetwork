@@ -252,41 +252,14 @@ Future<CompiledProfile> _compileProfileTask(MakeRealProfileState data) async {
       rules = List<String>.from(rawConfig['rules']);
     }
     if (addedRules.isNotEmpty) {
-      final hasMatchPlaceholder = addedRules.any(
-        (item) => item.ruleTarget?.toUpperCase() == 'MATCH',
-      );
-      String? replacementTarget;
-
-      if (hasMatchPlaceholder) {
-        for (int i = rules.length - 1; i >= 0; i--) {
-          final parsed = Rule.parse(rules[i]);
-          if (parsed.ruleAction == RuleAction.MATCH) {
-            final target = parsed.ruleTarget;
-            if (target != null && target.isNotEmpty) {
-              replacementTarget = target;
-              break;
-            }
-          }
-        }
-      }
-      final List<String> finalAddedRules;
-
-      if (replacementTarget?.isNotEmpty == true) {
-        finalAddedRules = [];
-        for (int i = 0; i < addedRules.length; i++) {
-          final parsed = addedRules[i];
-          if (parsed.ruleTarget?.toUpperCase() == 'MATCH') {
-            finalAddedRules.add(
-              parsed.copyWith(ruleTarget: replacementTarget).rawValue,
-            );
-          } else {
-            finalAddedRules.add(addedRules[i].rawValue);
-          }
-        }
-      } else {
-        finalAddedRules = addedRules.map((e) => e.rawValue).toList();
-      }
-      rules = [...finalAddedRules, ...rules];
+      rules = [
+        ...resolveAddedRules(
+          addedRules: addedRules,
+          rules: rules,
+          rawConfig: rawConfig,
+        ),
+        ...rules,
+      ];
     }
   } else {
     rules = data.rules.map((item) => item.rawValue).toList();
@@ -324,6 +297,63 @@ Future<CompiledProfile> _compileProfileTask(MakeRealProfileState data) async {
           as Map,
     ),
   );
+}
+
+const _builtinRuleTargets = {
+  'DIRECT',
+  'REJECT',
+  'REJECT-DROP',
+  'PASS',
+  'COMPATIBLE',
+  'GLOBAL',
+};
+
+Set<String> _namesOf(dynamic items) {
+  if (items is! List) return {};
+  return {
+    for (final item in items)
+      if (item is Map && item['name'] is String) item['name'] as String,
+  };
+}
+
+List<String> resolveAddedRules({
+  required List<Rule> addedRules,
+  required List<String> rules,
+  required Map<String, dynamic> rawConfig,
+}) {
+  final groupNames = _namesOf(rawConfig['proxy-groups']);
+  final policyNames = {...groupNames, ..._namesOf(rawConfig['proxies'])};
+  String? matchTarget;
+  for (int i = rules.length - 1; i >= 0; i--) {
+    final parsed = Rule.parse(rules[i]);
+    if (parsed.ruleAction == RuleAction.MATCH &&
+        parsed.ruleTarget?.isNotEmpty == true) {
+      matchTarget = parsed.ruleTarget;
+      break;
+    }
+  }
+  final proxyTarget =
+      matchTarget != null &&
+          !_builtinRuleTargets.contains(matchTarget.toUpperCase())
+      ? matchTarget
+      : groupNames.firstOrNull ?? matchTarget;
+  final resolved = <String>[];
+  for (final rule in addedRules) {
+    if (rule.ruleAction == RuleAction.SUB_RULE) {
+      resolved.add(rule.rawValue);
+      continue;
+    }
+    final target = rule.ruleTarget ?? '';
+    final isKnown =
+        _builtinRuleTargets.contains(target.toUpperCase()) ||
+        policyNames.contains(target);
+    if (isKnown) {
+      resolved.add(rule.rawValue);
+    } else if (proxyTarget != null) {
+      resolved.add(rule.copyWith(ruleTarget: proxyTarget).rawValue);
+    }
+  }
+  return resolved;
 }
 
 Future<List<String>> shakingProfileTask(

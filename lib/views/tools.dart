@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/account/account.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
@@ -30,9 +31,15 @@ class ToolsView extends ConsumerStatefulWidget {
 }
 
 class _ToolViewState extends ConsumerState<ToolsView> {
+  static const _navigationIcons = {
+    PageLabel.resources: Icons.storage_outlined,
+    PageLabel.logs: Icons.article_outlined,
+  };
+
   Widget _buildNavigationMenuItem(NavigationItem navigationItem) {
+    final iconData = _navigationIcons[navigationItem.label];
     return ListItem.open(
-      leading: navigationItem.icon,
+      leading: iconData != null ? Icon(iconData) : navigationItem.icon,
       title: Text(Intl.message(navigationItem.label.name)),
       subtitle: navigationItem.description != null
           ? Text(Intl.message(navigationItem.description!))
@@ -43,48 +50,81 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     );
   }
 
-  Widget _buildNavigationMenu(List<NavigationItem> navigationItems) {
+  Widget _buildGridSection(String title, List<Widget> items) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final navigationItem in navigationItems) ...[
-          _buildNavigationMenuItem(navigationItem),
-          navigationItems.last != navigationItem
-              ? const Divider(height: 0)
-              : Container(),
-        ],
+        ListHeader(title: title),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ListItemGrid(children: items),
+        ),
       ],
     );
   }
 
-  List<Widget> _getOtherList(bool enableDeveloperMode) {
-    return generateSection(
-      title: context.appLocalizations.other,
-      items: [
-        const _VersionItem(),
-        const _CheckUpdateItem(),
-        if (enableDeveloperMode) const _DeveloperItem(),
-      ],
-    );
+  Widget _buildCommonSection() {
+    return _buildGridSection(context.appLocalizations.toolsCommon, [
+      ListItem.open(
+        leading: const Icon(Icons.monitor_heart_outlined),
+        title: Text(context.appLocalizations.networkDiagnostics),
+        subtitle: Text(context.appLocalizations.networkDiagnosticsDesc),
+        widget: const DiagnosticsView(),
+      ),
+      const _SubscriptionUpdateItem(),
+      const _CheckUpdateItem(),
+      const _ThemeItem(),
+      const _LocaleItem(),
+      const _SettingItem(),
+    ]);
   }
 
-  List<Widget> _getSettingList() {
-    return generateSection(
-      title: context.appLocalizations.settings,
-      items: [
-        const _LocaleItem(),
-        const _ThemeItem(),
-        const _SubscriptionUpdateItem(),
-        if (system.isWindows) const _LoopbackItem(),
-        if (system.isAndroid) const _AccessItem(),
-        const _ConfigItem(),
-        const _AdvancedConfigItem(),
-        const _SettingItem(),
-        const _ResetSettingsItem(),
-        ListItem.open(
-          leading: const Icon(Icons.network_check),
-          title: Text(context.appLocalizations.networkDiagnostics),
-          subtitle: Text(context.appLocalizations.networkDiagnosticsDesc),
-          widget: const DiagnosticsView(),
+  Widget _buildNetworkConfigSection(List<NavigationItem> navigationItems) {
+    return _buildGridSection(context.appLocalizations.toolsNetworkConfig, [
+      const _ConfigItem(),
+      const _AdvancedConfigItem(),
+      for (final navigationItem in navigationItems)
+        _buildNavigationMenuItem(navigationItem),
+      if (system.isAndroid) const _AccessItem(),
+      if (system.isWindows) const _LoopbackItem(),
+    ]);
+  }
+
+  Widget _buildOtherSection(bool enableDeveloperMode) {
+    final colorScheme = context.colorScheme;
+    final items = <Widget>[
+      const _VersionItem(),
+      if (enableDeveloperMode) const _DeveloperItem(),
+      const _ResetSettingsItem(),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListHeader(title: context.appLocalizations.other),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: colorScheme.outlineVariant),
+          ),
+          child: ListTileTheme.merge(
+            minTileHeight: 44,
+            minVerticalPadding: 0,
+            minLeadingWidth: 18,
+            horizontalTitleGap: 10,
+            iconColor: colorScheme.onSurfaceVariant,
+            titleTextStyle: TextStyle(
+              fontSize: 14,
+              color: colorScheme.onSurface,
+            ),
+            child: IconTheme.merge(
+              data: const IconThemeData(size: 18),
+              child: Column(
+                children: items.separated(const Divider(height: 0)).toList(),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -98,22 +138,14 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       ),
     );
     final items = [
+      _buildCommonSection(),
       Consumer(
         builder: (_, ref, _) {
           final state = ref.watch(moreToolsSelectorStateProvider);
-          if (state.navigationItems.isEmpty) {
-            return Container();
-          }
-          return Column(
-            children: [
-              ListHeader(title: context.appLocalizations.more),
-              _buildNavigationMenu(state.navigationItems),
-            ],
-          );
+          return _buildNetworkConfigSection(state.navigationItems);
         },
       ),
-      ..._getSettingList(),
-      ..._getOtherList(vm2.b),
+      _buildOtherSection(vm2.b),
     ];
     return CommonScaffold(
       title: context.appLocalizations.tools,
@@ -165,7 +197,7 @@ class _ThemeItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const Icon(Icons.style),
+      leading: const Icon(Icons.palette_outlined),
       title: Text(context.appLocalizations.theme),
       subtitle: Text(context.appLocalizations.themeDesc),
       widget: const ThemeView(),
@@ -179,7 +211,7 @@ class _SubscriptionUpdateItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const Icon(Icons.sync),
+      leading: const Icon(Icons.sync_outlined),
       title: Text(context.appLocalizations.subscriptionUpdate),
       subtitle: Text(context.appLocalizations.subscriptionUpdateDesc),
       widget: const ManagedSubscriptionUpdateView(),
@@ -193,7 +225,7 @@ class _LoopbackItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem(
-      leading: const Icon(Icons.lock),
+      leading: const Icon(Icons.lock_open_outlined),
       title: Text(context.appLocalizations.loopback),
       subtitle: Text(context.appLocalizations.loopbackDesc),
       onTap: () {
@@ -212,7 +244,7 @@ class _AccessItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const Icon(Icons.view_list),
+      leading: const Icon(Icons.apps_outlined),
       title: Text(context.appLocalizations.accessControl),
       subtitle: Text(context.appLocalizations.accessControlDesc),
       widget: const AccessView(),
@@ -226,7 +258,7 @@ class _ConfigItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const Icon(Icons.edit),
+      leading: const Icon(Icons.tune_outlined),
       title: Text(context.appLocalizations.basicConfig),
       subtitle: Text(context.appLocalizations.basicConfigDesc),
       widget: const ConfigView(),
@@ -240,7 +272,7 @@ class _AdvancedConfigItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const Icon(Icons.build),
+      leading: const Icon(Icons.build_outlined),
       title: Text(context.appLocalizations.advancedConfig),
       subtitle: Text(context.appLocalizations.advancedConfigDesc),
       widget: const AdvancedConfigView(),
@@ -254,7 +286,7 @@ class _SettingItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const Icon(Icons.settings),
+      leading: const Icon(Icons.settings_outlined),
       title: Text(context.appLocalizations.application),
       subtitle: Text(context.appLocalizations.applicationDesc),
       widget: const ApplicationSettingView(),
@@ -305,6 +337,15 @@ class _ResetSettingsItemState extends ConsumerState<_ResetSettingsItem> {
 
   @override
   Widget build(BuildContext context) {
+    final errorColor = context.colorScheme.error;
+    return ListTileTheme.merge(
+      textColor: errorColor,
+      iconColor: errorColor,
+      child: _buildItem(context),
+    );
+  }
+
+  Widget _buildItem(BuildContext context) {
     return ListItem(
       leading: _busy
           ? const SizedBox(
@@ -312,7 +353,7 @@ class _ResetSettingsItemState extends ConsumerState<_ResetSettingsItem> {
               height: 24,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : const Icon(Icons.settings_backup_restore),
+          : const Icon(Icons.restore_outlined),
       title: Text(context.appLocalizations.restoreDefaultSettings),
       subtitle: Text(context.appLocalizations.restoreDefaultSettingsDesc),
       onTap: _busy ? null : _restoreDefaults,
@@ -346,7 +387,7 @@ class _CheckUpdateItem extends ConsumerWidget {
     return ValueListenableBuilder<UpdateSnapshot>(
       valueListenable: controller,
       builder: (context, snapshot, _) => ListItem(
-        leading: const Icon(Icons.system_update_alt),
+        leading: const Icon(Icons.download_outlined),
         title: Text(context.appLocalizations.checkUpdate),
         subtitle: snapshot.release == null
             ? null
@@ -374,7 +415,7 @@ class _DeveloperItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListItem.open(
-      leading: const Icon(Icons.developer_board),
+      leading: const Icon(Icons.code_outlined),
       title: Text(context.appLocalizations.developerMode),
       widget: const DeveloperView(),
     );

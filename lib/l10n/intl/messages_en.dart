@@ -135,7 +135,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Advanced configuration",
     ),
     "advancedConfigDesc": MessageLookupByLibrary.simpleMessage(
-      "Provide diverse configuration options",
+      "Added rules, DNS and more",
     ),
     "agree": MessageLookupByLibrary.simpleMessage("Agree"),
     "allowBypass": MessageLookupByLibrary.simpleMessage(
@@ -192,7 +192,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "application": MessageLookupByLibrary.simpleMessage("Application"),
     "applicationDesc": MessageLookupByLibrary.simpleMessage(
-      "Modify application related settings",
+      "Startup, exit and more",
     ),
     "authorize": MessageLookupByLibrary.simpleMessage("Authorize"),
     "authorized": MessageLookupByLibrary.simpleMessage("Authorized"),
@@ -235,7 +235,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "balance": MessageLookupByLibrary.simpleMessage("Balance"),
     "basicConfig": MessageLookupByLibrary.simpleMessage("Basic configuration"),
     "basicConfigDesc": MessageLookupByLibrary.simpleMessage(
-      "Modify the basic configuration globally",
+      "Ports, LAN, logs and more",
     ),
     "basicInfo": MessageLookupByLibrary.simpleMessage("Basic info"),
     "basicStrategy": MessageLookupByLibrary.simpleMessage("Basic strategy"),
@@ -270,6 +270,10 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "color": MessageLookupByLibrary.simpleMessage("Color"),
     "columns": MessageLookupByLibrary.simpleMessage("Columns"),
+    "commonServices": MessageLookupByLibrary.simpleMessage("Common services"),
+    "commonServicesDesc": MessageLookupByLibrary.simpleMessage(
+      "Route this service through the proxy",
+    ),
     "compatible": MessageLookupByLibrary.simpleMessage("Compatibility mode"),
     "configDataDetected": MessageLookupByLibrary.simpleMessage(
       "Data detected in configuration",
@@ -338,6 +342,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "currentNodeLabel": MessageLookupByLibrary.simpleMessage("Current node:"),
     "currentPlanName": m0,
     "custom": MessageLookupByLibrary.simpleMessage("Custom"),
+    "customRules": MessageLookupByLibrary.simpleMessage("Custom rules"),
     "cut": MessageLookupByLibrary.simpleMessage("Cut"),
     "dark": MessageLookupByLibrary.simpleMessage("Dark"),
     "dashboard": MessageLookupByLibrary.simpleMessage("Dashboard"),
@@ -482,6 +487,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "findProcessModeDesc": MessageLookupByLibrary.simpleMessage(
       "There is a certain performance loss after opening",
     ),
+    "finishSelect": MessageLookupByLibrary.simpleMessage("Done"),
     "fontFamily": MessageLookupByLibrary.simpleMessage("FontFamily"),
     "forceRestartCoreTip": MessageLookupByLibrary.simpleMessage(
       "Are you sure you want to force restart the core?",
@@ -654,7 +660,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Disabling will hide the log entry",
     ),
     "logs": MessageLookupByLibrary.simpleMessage("Logs"),
-    "logsDesc": MessageLookupByLibrary.simpleMessage("Log capture records"),
+    "logsDesc": MessageLookupByLibrary.simpleMessage("Runtime logs"),
     "logsTest": MessageLookupByLibrary.simpleMessage("Logs test"),
     "loopback": MessageLookupByLibrary.simpleMessage("Loopback unlock tool"),
     "loopbackDesc": MessageLookupByLibrary.simpleMessage(
@@ -703,7 +709,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Network diagnostics",
     ),
     "networkDiagnosticsDesc": MessageLookupByLibrary.simpleMessage(
-      "Check the actual outbound IP and service availability",
+      "Outbound IP and services",
     ),
     "networkException": MessageLookupByLibrary.simpleMessage(
       "Network exception, please check your connection and try again",
@@ -913,9 +919,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "resetTip": MessageLookupByLibrary.simpleMessage("Make sure to reset"),
     "resources": MessageLookupByLibrary.simpleMessage("Resources"),
-    "resourcesDesc": MessageLookupByLibrary.simpleMessage(
-      "External resource related info",
-    ),
+    "resourcesDesc": MessageLookupByLibrary.simpleMessage("External resources"),
     "respectRules": MessageLookupByLibrary.simpleMessage("Respect rules"),
     "respectRulesDesc": MessageLookupByLibrary.simpleMessage(
       "DNS connection following rules, need to configure proxy-server-nameserver",
@@ -986,7 +990,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Match domain keyword",
     ),
     "ruleActionDomainRegexDesc": MessageLookupByLibrary.simpleMessage(
-      "Wildcard match, only supports * and ? wildcards",
+      "Match domains with a regular expression",
     ),
     "ruleActionDomainSuffixDesc": MessageLookupByLibrary.simpleMessage(
       "Match domain suffix",
@@ -1074,10 +1078,14 @@ class MessageLookup extends MessageLookupByLibrary {
       "Match Linux USER ID",
     ),
     "ruleEmpty": MessageLookupByLibrary.simpleMessage("Rule is empty"),
-    "ruleName": MessageLookupByLibrary.simpleMessage("Rule name"),
+    "ruleExample": MessageLookupByLibrary.simpleMessage("Example"),
     "ruleProviders": MessageLookupByLibrary.simpleMessage("Rule providers"),
     "ruleSet": MessageLookupByLibrary.simpleMessage("Rule set"),
     "ruleTarget": MessageLookupByLibrary.simpleMessage("Rule target"),
+    "ruleTargetDirect": MessageLookupByLibrary.simpleMessage("Direct"),
+    "ruleTargetProxy": MessageLookupByLibrary.simpleMessage("Proxy"),
+    "ruleTargetReject": MessageLookupByLibrary.simpleMessage("Block"),
+    "ruleType": MessageLookupByLibrary.simpleMessage("Rule type"),
     "save": MessageLookupByLibrary.simpleMessage("Save"),
     "saveChanges": MessageLookupByLibrary.simpleMessage(
       "Do you want to save the changes?",
@@ -1097,6 +1105,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "selectRuleSet": MessageLookupByLibrary.simpleMessage(
       "Please select rule set",
     ),
+    "selectRules": MessageLookupByLibrary.simpleMessage("Select"),
     "selectSplitStrategy": MessageLookupByLibrary.simpleMessage(
       "Please select split strategy",
     ),
@@ -1176,7 +1185,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Subscription updates",
     ),
     "subscriptionUpdateDesc": MessageLookupByLibrary.simpleMessage(
-      "Manage managed subscription update settings",
+      "Auto update settings",
     ),
     "subscriptionUpdateFailed": MessageLookupByLibrary.simpleMessage(
       "Unable to update the subscription. Please try again.",
@@ -1212,9 +1221,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "textScale": MessageLookupByLibrary.simpleMessage("Text Scaling"),
     "theme": MessageLookupByLibrary.simpleMessage("Theme"),
     "themeColor": MessageLookupByLibrary.simpleMessage("Theme color"),
-    "themeDesc": MessageLookupByLibrary.simpleMessage(
-      "Set dark mode,adjust the color",
-    ),
+    "themeDesc": MessageLookupByLibrary.simpleMessage("Dark mode and colors"),
     "themeMode": MessageLookupByLibrary.simpleMessage("Theme mode"),
     "themeSkin": MessageLookupByLibrary.simpleMessage("Theme skin"),
     "tight": MessageLookupByLibrary.simpleMessage("Tight"),
@@ -1223,6 +1230,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "tip": MessageLookupByLibrary.simpleMessage("tip"),
     "toggle": MessageLookupByLibrary.simpleMessage("Toggle"),
     "tools": MessageLookupByLibrary.simpleMessage("Tools"),
+    "toolsCommon": MessageLookupByLibrary.simpleMessage("Frequently used"),
+    "toolsNetworkConfig": MessageLookupByLibrary.simpleMessage(
+      "Network and config",
+    ),
     "tproxyPort": MessageLookupByLibrary.simpleMessage("Tproxy Port"),
     "trafficOverview": MessageLookupByLibrary.simpleMessage("Traffic overview"),
     "trafficPackage": MessageLookupByLibrary.simpleMessage("Traffic package"),

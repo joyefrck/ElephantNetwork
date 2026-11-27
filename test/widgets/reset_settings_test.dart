@@ -97,7 +97,7 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(action.calls, 0);
-    expect(find.byIcon(Icons.settings_backup_restore), findsOneWidget);
+    expect(find.byIcon(Icons.restore_outlined), findsOneWidget);
   });
 
   testWidgets('confirmed reset blocks repeated taps and restores the button', (
@@ -113,7 +113,7 @@ void main() {
     expect(action.calls, 1);
     action.pending!.complete();
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.settings_backup_restore), findsOneWidget);
+    expect(find.byIcon(Icons.restore_outlined), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -124,7 +124,7 @@ void main() {
     action.failure = StateError('save failed');
     await confirm(tester);
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.settings_backup_restore), findsOneWidget);
+    expect(find.byIcon(Icons.restore_outlined), findsOneWidget);
     action.failure = null;
     await confirm(tester);
     await tester.pumpAndSettle();

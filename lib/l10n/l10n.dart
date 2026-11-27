@@ -104,14 +104,9 @@ class AppLocalizations {
     return Intl.message('Logs', name: 'logs', desc: '', args: []);
   }
 
-  /// `Log capture records`
+  /// `Runtime logs`
   String get logsDesc {
-    return Intl.message(
-      'Log capture records',
-      name: 'logsDesc',
-      desc: '',
-      args: [],
-    );
+    return Intl.message('Runtime logs', name: 'logsDesc', desc: '', args: []);
   }
 
   /// `Resources`
@@ -119,10 +114,10 @@ class AppLocalizations {
     return Intl.message('Resources', name: 'resources', desc: '', args: []);
   }
 
-  /// `External resource related info`
+  /// `External resources`
   String get resourcesDesc {
     return Intl.message(
-      'External resource related info',
+      'External resources',
       name: 'resourcesDesc',
       desc: '',
       args: [],
@@ -259,10 +254,10 @@ class AppLocalizations {
     return Intl.message('Theme', name: 'theme', desc: '', args: []);
   }
 
-  /// `Set dark mode,adjust the color`
+  /// `Dark mode and colors`
   String get themeDesc {
     return Intl.message(
-      'Set dark mode,adjust the color',
+      'Dark mode and colors',
       name: 'themeDesc',
       desc: '',
       args: [],
@@ -434,10 +429,10 @@ class AppLocalizations {
     return Intl.message('Application', name: 'application', desc: '', args: []);
   }
 
-  /// `Modify application related settings`
+  /// `Startup, exit and more`
   String get applicationDesc {
     return Intl.message(
-      'Modify application related settings',
+      'Startup, exit and more',
       name: 'applicationDesc',
       desc: '',
       args: [],
@@ -934,10 +929,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Manage managed subscription update settings`
+  /// `Auto update settings`
   String get subscriptionUpdateDesc {
     return Intl.message(
-      'Manage managed subscription update settings',
+      'Auto update settings',
       name: 'subscriptionUpdateDesc',
       desc: '',
       args: [],
@@ -2564,10 +2559,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Modify the basic configuration globally`
+  /// `Ports, LAN, logs and more`
   String get basicConfigDesc {
     return Intl.message(
-      'Modify the basic configuration globally',
+      'Ports, LAN, logs and more',
       name: 'basicConfigDesc',
       desc: '',
       args: [],
@@ -2584,10 +2579,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Provide diverse configuration options`
+  /// `Added rules, DNS and more`
   String get advancedConfigDesc {
     return Intl.message(
-      'Provide diverse configuration options',
+      'Added rules, DNS and more',
       name: 'advancedConfigDesc',
       desc: '',
       args: [],
@@ -2609,9 +2604,9 @@ class AppLocalizations {
     return Intl.message('Add rule', name: 'addRule', desc: '', args: []);
   }
 
-  /// `Rule name`
-  String get ruleName {
-    return Intl.message('Rule name', name: 'ruleName', desc: '', args: []);
+  /// `Rule type`
+  String get ruleType {
+    return Intl.message('Rule type', name: 'ruleType', desc: '', args: []);
   }
 
   /// `Content`
@@ -2627,6 +2622,86 @@ class AppLocalizations {
   /// `Rule target`
   String get ruleTarget {
     return Intl.message('Rule target', name: 'ruleTarget', desc: '', args: []);
+  }
+
+  /// `Example`
+  String get ruleExample {
+    return Intl.message('Example', name: 'ruleExample', desc: '', args: []);
+  }
+
+  /// `Proxy`
+  String get ruleTargetProxy {
+    return Intl.message('Proxy', name: 'ruleTargetProxy', desc: '', args: []);
+  }
+
+  /// `Direct`
+  String get ruleTargetDirect {
+    return Intl.message('Direct', name: 'ruleTargetDirect', desc: '', args: []);
+  }
+
+  /// `Block`
+  String get ruleTargetReject {
+    return Intl.message('Block', name: 'ruleTargetReject', desc: '', args: []);
+  }
+
+  /// `Common services`
+  String get commonServices {
+    return Intl.message(
+      'Common services',
+      name: 'commonServices',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Route this service through the proxy`
+  String get commonServicesDesc {
+    return Intl.message(
+      'Route this service through the proxy',
+      name: 'commonServicesDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Custom rules`
+  String get customRules {
+    return Intl.message(
+      'Custom rules',
+      name: 'customRules',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select`
+  String get selectRules {
+    return Intl.message('Select', name: 'selectRules', desc: '', args: []);
+  }
+
+  /// `Done`
+  String get finishSelect {
+    return Intl.message('Done', name: 'finishSelect', desc: '', args: []);
+  }
+
+  /// `Frequently used`
+  String get toolsCommon {
+    return Intl.message(
+      'Frequently used',
+      name: 'toolsCommon',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Network and config`
+  String get toolsNetworkConfig {
+    return Intl.message(
+      'Network and config',
+      name: 'toolsNetworkConfig',
+      desc: '',
+      args: [],
+    );
   }
 
   /// `Source IP`
@@ -4089,10 +4164,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Wildcard match, only supports * and ? wildcards`
+  /// `Match domains with a regular expression`
   String get ruleActionDomainRegexDesc {
     return Intl.message(
-      'Wildcard match, only supports * and ? wildcards',
+      'Match domains with a regular expression',
       name: 'ruleActionDomainRegexDesc',
       desc: '',
       args: [],
@@ -4984,10 +5059,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Check the actual outbound IP and service availability`
+  /// `Outbound IP and services`
   String get networkDiagnosticsDesc {
     return Intl.message(
-      'Check the actual outbound IP and service availability',
+      'Outbound IP and services',
       name: 'networkDiagnosticsDesc',
       desc: '',
       args: [],

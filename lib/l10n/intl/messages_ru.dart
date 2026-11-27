@@ -134,7 +134,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Расширенная конфигурация",
     ),
     "advancedConfigDesc": MessageLookupByLibrary.simpleMessage(
-      "Предоставляет разнообразные варианты конфигурации",
+      "Доп. правила, DNS и др.",
     ),
     "agree": MessageLookupByLibrary.simpleMessage("Согласен"),
     "allowBypass": MessageLookupByLibrary.simpleMessage(
@@ -191,7 +191,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "application": MessageLookupByLibrary.simpleMessage("Приложение"),
     "applicationDesc": MessageLookupByLibrary.simpleMessage(
-      "Изменение настроек, связанных с приложением",
+      "Запуск, выход и др.",
     ),
     "authorize": MessageLookupByLibrary.simpleMessage("Разрешить"),
     "authorized": MessageLookupByLibrary.simpleMessage("Разрешено"),
@@ -236,7 +236,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "balance": MessageLookupByLibrary.simpleMessage("Баланс"),
     "basicConfig": MessageLookupByLibrary.simpleMessage("Базовая конфигурация"),
     "basicConfigDesc": MessageLookupByLibrary.simpleMessage(
-      "Глобальное изменение базовых настроек",
+      "Порты, LAN, логи и др.",
     ),
     "basicInfo": MessageLookupByLibrary.simpleMessage("Основная информация"),
     "basicStrategy": MessageLookupByLibrary.simpleMessage("Базовая стратегия"),
@@ -277,6 +277,12 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "color": MessageLookupByLibrary.simpleMessage("Цвет"),
     "columns": MessageLookupByLibrary.simpleMessage("Столбцы"),
+    "commonServices": MessageLookupByLibrary.simpleMessage(
+      "Популярные сервисы",
+    ),
+    "commonServicesDesc": MessageLookupByLibrary.simpleMessage(
+      "При включении сервис идёт через прокси",
+    ),
     "compatible": MessageLookupByLibrary.simpleMessage("Режим совместимости"),
     "configDataDetected": MessageLookupByLibrary.simpleMessage(
       "Данные обнаружены в конфигурации",
@@ -345,6 +351,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "currentNodeLabel": MessageLookupByLibrary.simpleMessage("Текущий узел:"),
     "currentPlanName": m0,
     "custom": MessageLookupByLibrary.simpleMessage("Пользовательский"),
+    "customRules": MessageLookupByLibrary.simpleMessage("Свои правила"),
     "cut": MessageLookupByLibrary.simpleMessage("Вырезать"),
     "dark": MessageLookupByLibrary.simpleMessage("Темный"),
     "dashboard": MessageLookupByLibrary.simpleMessage("Панель управления"),
@@ -499,6 +506,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "findProcessModeDesc": MessageLookupByLibrary.simpleMessage(
       "При включении возможны небольшие потери производительности",
     ),
+    "finishSelect": MessageLookupByLibrary.simpleMessage("Готово"),
     "fontFamily": MessageLookupByLibrary.simpleMessage("Семейство шрифтов"),
     "forceRestartCoreTip": MessageLookupByLibrary.simpleMessage(
       "Вы уверены, что хотите принудительно перезапустить ядро?",
@@ -677,7 +685,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Отключение скроет запись логов",
     ),
     "logs": MessageLookupByLibrary.simpleMessage("Логи"),
-    "logsDesc": MessageLookupByLibrary.simpleMessage("Записи захвата логов"),
+    "logsDesc": MessageLookupByLibrary.simpleMessage("Журнал работы"),
     "logsTest": MessageLookupByLibrary.simpleMessage("Тест журналов"),
     "loopback": MessageLookupByLibrary.simpleMessage(
       "Инструмент разблокировки Loopback",
@@ -734,7 +742,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Диагностика сети",
     ),
     "networkDiagnosticsDesc": MessageLookupByLibrary.simpleMessage(
-      "Проверка выходного IP и доступности сервисов",
+      "Выходной IP и сервисы",
     ),
     "networkException": MessageLookupByLibrary.simpleMessage(
       "Ошибка сети, проверьте соединение и попробуйте еще раз",
@@ -960,9 +968,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Убедитесь, что хотите сбросить",
     ),
     "resources": MessageLookupByLibrary.simpleMessage("Ресурсы"),
-    "resourcesDesc": MessageLookupByLibrary.simpleMessage(
-      "Информация, связанная с внешними ресурсами",
-    ),
+    "resourcesDesc": MessageLookupByLibrary.simpleMessage("Внешние ресурсы"),
     "respectRules": MessageLookupByLibrary.simpleMessage("Соблюдение правил"),
     "respectRulesDesc": MessageLookupByLibrary.simpleMessage(
       "DNS-соединение следует правилам, необходимо настроить proxy-server-nameserver",
@@ -1041,7 +1047,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Сопоставить ключевое слово домена",
     ),
     "ruleActionDomainRegexDesc": MessageLookupByLibrary.simpleMessage(
-      "Сопоставление по маске, поддерживает только * и ?",
+      "Сопоставление домена по регулярному выражению",
     ),
     "ruleActionDomainSuffixDesc": MessageLookupByLibrary.simpleMessage(
       "Сопоставить суффикс домена",
@@ -1131,10 +1137,14 @@ class MessageLookup extends MessageLookupByLibrary {
       "Сопоставить Linux USER ID",
     ),
     "ruleEmpty": MessageLookupByLibrary.simpleMessage("Правило пусто"),
-    "ruleName": MessageLookupByLibrary.simpleMessage("Название правила"),
+    "ruleExample": MessageLookupByLibrary.simpleMessage("Пример"),
     "ruleProviders": MessageLookupByLibrary.simpleMessage("Провайдеры правил"),
     "ruleSet": MessageLookupByLibrary.simpleMessage("Набор правил"),
     "ruleTarget": MessageLookupByLibrary.simpleMessage("Цель правила"),
+    "ruleTargetDirect": MessageLookupByLibrary.simpleMessage("Напрямую"),
+    "ruleTargetProxy": MessageLookupByLibrary.simpleMessage("Через прокси"),
+    "ruleTargetReject": MessageLookupByLibrary.simpleMessage("Блокировать"),
+    "ruleType": MessageLookupByLibrary.simpleMessage("Тип правила"),
     "save": MessageLookupByLibrary.simpleMessage("Сохранить"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("Сохранить изменения?"),
     "script": MessageLookupByLibrary.simpleMessage("Скрипт"),
@@ -1152,6 +1162,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "selectRuleSet": MessageLookupByLibrary.simpleMessage(
       "Пожалуйста, выберите набор правил",
     ),
+    "selectRules": MessageLookupByLibrary.simpleMessage("Выбрать"),
     "selectSplitStrategy": MessageLookupByLibrary.simpleMessage(
       "Пожалуйста, выберите стратегию разделения",
     ),
@@ -1239,7 +1250,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Обновление подписки",
     ),
     "subscriptionUpdateDesc": MessageLookupByLibrary.simpleMessage(
-      "Настройка обновления управляемой подписки",
+      "Автообновление",
     ),
     "subscriptionUpdateFailed": MessageLookupByLibrary.simpleMessage(
       "Не удалось обновить подписку. Повторите попытку.",
@@ -1283,9 +1294,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "textScale": MessageLookupByLibrary.simpleMessage("Масштабирование текста"),
     "theme": MessageLookupByLibrary.simpleMessage("Тема"),
     "themeColor": MessageLookupByLibrary.simpleMessage("Цвет темы"),
-    "themeDesc": MessageLookupByLibrary.simpleMessage(
-      "Установить темный режим, настроить цвет",
-    ),
+    "themeDesc": MessageLookupByLibrary.simpleMessage("Тёмная тема и цвета"),
     "themeMode": MessageLookupByLibrary.simpleMessage("Режим темы"),
     "themeSkin": MessageLookupByLibrary.simpleMessage("Оформление"),
     "tight": MessageLookupByLibrary.simpleMessage("Плотный"),
@@ -1294,6 +1303,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "tip": MessageLookupByLibrary.simpleMessage("подсказка"),
     "toggle": MessageLookupByLibrary.simpleMessage("Переключить"),
     "tools": MessageLookupByLibrary.simpleMessage("Инструменты"),
+    "toolsCommon": MessageLookupByLibrary.simpleMessage("Часто используемые"),
+    "toolsNetworkConfig": MessageLookupByLibrary.simpleMessage(
+      "Сеть и настройки",
+    ),
     "tproxyPort": MessageLookupByLibrary.simpleMessage("Tproxy-порт"),
     "trafficOverview": MessageLookupByLibrary.simpleMessage("Обзор трафика"),
     "trafficPackage": MessageLookupByLibrary.simpleMessage(

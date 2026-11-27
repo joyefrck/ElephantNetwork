@@ -114,7 +114,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "addressHelp": MessageLookupByLibrary.simpleMessage("WebDAVサーバーアドレス"),
     "addressTip": MessageLookupByLibrary.simpleMessage("有効なWebDAVアドレスを入力"),
     "advancedConfig": MessageLookupByLibrary.simpleMessage("高度な設定"),
-    "advancedConfigDesc": MessageLookupByLibrary.simpleMessage("多様な設定を提供"),
+    "advancedConfigDesc": MessageLookupByLibrary.simpleMessage("追加ルール、DNS など"),
     "agree": MessageLookupByLibrary.simpleMessage("同意"),
     "allowBypass": MessageLookupByLibrary.simpleMessage("アプリがVPNをバイパスすることを許可"),
     "allowBypassDesc": MessageLookupByLibrary.simpleMessage(
@@ -157,7 +157,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "設定にシステムDNSを強制的に追加します",
     ),
     "application": MessageLookupByLibrary.simpleMessage("アプリケーション"),
-    "applicationDesc": MessageLookupByLibrary.simpleMessage("アプリ関連設定を変更"),
+    "applicationDesc": MessageLookupByLibrary.simpleMessage("起動、終了など"),
     "authorize": MessageLookupByLibrary.simpleMessage("許可"),
     "authorized": MessageLookupByLibrary.simpleMessage("許可済み"),
     "auto": MessageLookupByLibrary.simpleMessage("自動"),
@@ -184,7 +184,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "backupSuccess": MessageLookupByLibrary.simpleMessage("バックアップ成功"),
     "balance": MessageLookupByLibrary.simpleMessage("残高"),
     "basicConfig": MessageLookupByLibrary.simpleMessage("基本設定"),
-    "basicConfigDesc": MessageLookupByLibrary.simpleMessage("基本設定をグローバルに変更"),
+    "basicConfigDesc": MessageLookupByLibrary.simpleMessage("ポート、LAN、ログなど"),
     "basicInfo": MessageLookupByLibrary.simpleMessage("基本情報"),
     "basicStrategy": MessageLookupByLibrary.simpleMessage("基本戦略"),
     "batteryOptimizationDesc": MessageLookupByLibrary.simpleMessage(
@@ -212,6 +212,10 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "color": MessageLookupByLibrary.simpleMessage("カラー"),
     "columns": MessageLookupByLibrary.simpleMessage("列"),
+    "commonServices": MessageLookupByLibrary.simpleMessage("よく使うサービス"),
+    "commonServicesDesc": MessageLookupByLibrary.simpleMessage(
+      "オンにすると、このサービスはプロキシ経由になります",
+    ),
     "compatible": MessageLookupByLibrary.simpleMessage("互換モード"),
     "configDataDetected": MessageLookupByLibrary.simpleMessage(
       "設定内にデータが検出されました",
@@ -270,6 +274,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "currentNodeLabel": MessageLookupByLibrary.simpleMessage("現在のノード："),
     "currentPlanName": m0,
     "custom": MessageLookupByLibrary.simpleMessage("カスタム"),
+    "customRules": MessageLookupByLibrary.simpleMessage("カスタムルール"),
     "cut": MessageLookupByLibrary.simpleMessage("切り取り"),
     "dark": MessageLookupByLibrary.simpleMessage("ダーク"),
     "dashboard": MessageLookupByLibrary.simpleMessage("ダッシュボード"),
@@ -388,6 +393,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "findProcessModeDesc": MessageLookupByLibrary.simpleMessage(
       "有効化するとパフォーマンスが若干低下します",
     ),
+    "finishSelect": MessageLookupByLibrary.simpleMessage("完了"),
     "fontFamily": MessageLookupByLibrary.simpleMessage("フォントファミリー"),
     "forceRestartCoreTip": MessageLookupByLibrary.simpleMessage(
       "コアを強制再起動してもよろしいですか？",
@@ -526,7 +532,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "logcat": MessageLookupByLibrary.simpleMessage("ログキャット"),
     "logcatDesc": MessageLookupByLibrary.simpleMessage("無効化するとログエントリを非表示"),
     "logs": MessageLookupByLibrary.simpleMessage("ログ"),
-    "logsDesc": MessageLookupByLibrary.simpleMessage("ログキャプチャ記録"),
+    "logsDesc": MessageLookupByLibrary.simpleMessage("実行ログ"),
     "logsTest": MessageLookupByLibrary.simpleMessage("ログテスト"),
     "loopback": MessageLookupByLibrary.simpleMessage("ループバック解除ツール"),
     "loopbackDesc": MessageLookupByLibrary.simpleMessage("UWPループバック解除用"),
@@ -561,7 +567,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkDetection": MessageLookupByLibrary.simpleMessage("ネットワーク検出"),
     "networkDiagnostics": MessageLookupByLibrary.simpleMessage("ネットワーク診断"),
     "networkDiagnosticsDesc": MessageLookupByLibrary.simpleMessage(
-      "実際の出口 IP とサービスの利用可否を確認",
+      "出口 IP とサービスを確認",
     ),
     "networkException": MessageLookupByLibrary.simpleMessage(
       "ネットワーク例外、接続を確認してもう一度お試しください",
@@ -737,7 +743,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "resetTip": MessageLookupByLibrary.simpleMessage("リセットを確定"),
     "resources": MessageLookupByLibrary.simpleMessage("リソース"),
-    "resourcesDesc": MessageLookupByLibrary.simpleMessage("外部リソース関連情報"),
+    "resourcesDesc": MessageLookupByLibrary.simpleMessage("外部リソース"),
     "respectRules": MessageLookupByLibrary.simpleMessage("ルール尊重"),
     "respectRulesDesc": MessageLookupByLibrary.simpleMessage(
       "DNS接続がルールに従う（proxy-server-nameserverの設定が必要）",
@@ -792,7 +798,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "ドメインキーワードをマッチング",
     ),
     "ruleActionDomainRegexDesc": MessageLookupByLibrary.simpleMessage(
-      "ワイルドカードマッチング（*と?のみサポート）",
+      "正規表現でドメインをマッチング",
     ),
     "ruleActionDomainSuffixDesc": MessageLookupByLibrary.simpleMessage(
       "ドメイン接尾辞をマッチング",
@@ -876,10 +882,14 @@ class MessageLookup extends MessageLookupByLibrary {
       "Linux USER IDをマッチング",
     ),
     "ruleEmpty": MessageLookupByLibrary.simpleMessage("ルールが空です"),
-    "ruleName": MessageLookupByLibrary.simpleMessage("ルール名"),
+    "ruleExample": MessageLookupByLibrary.simpleMessage("例"),
     "ruleProviders": MessageLookupByLibrary.simpleMessage("ルールプロバイダー"),
     "ruleSet": MessageLookupByLibrary.simpleMessage("ルールセット"),
     "ruleTarget": MessageLookupByLibrary.simpleMessage("ルール対象"),
+    "ruleTargetDirect": MessageLookupByLibrary.simpleMessage("直接接続"),
+    "ruleTargetProxy": MessageLookupByLibrary.simpleMessage("プロキシ経由"),
+    "ruleTargetReject": MessageLookupByLibrary.simpleMessage("ブロック"),
+    "ruleType": MessageLookupByLibrary.simpleMessage("ルールタイプ"),
     "save": MessageLookupByLibrary.simpleMessage("保存"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("変更を保存しますか？"),
     "script": MessageLookupByLibrary.simpleMessage("スクリプト"),
@@ -895,6 +905,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "プロキシプロバイダーを選択",
     ),
     "selectRuleSet": MessageLookupByLibrary.simpleMessage("ルールセットを選択してください"),
+    "selectRules": MessageLookupByLibrary.simpleMessage("選択"),
     "selectSplitStrategy": MessageLookupByLibrary.simpleMessage(
       "分流戦略を選択してください",
     ),
@@ -959,9 +970,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "subRuleNotEmpty": MessageLookupByLibrary.simpleMessage("サブルールは空にできません"),
     "submit": MessageLookupByLibrary.simpleMessage("送信"),
     "subscriptionUpdate": MessageLookupByLibrary.simpleMessage("サブスクリプション更新"),
-    "subscriptionUpdateDesc": MessageLookupByLibrary.simpleMessage(
-      "管理対象サブスクリプションの更新設定を管理",
-    ),
+    "subscriptionUpdateDesc": MessageLookupByLibrary.simpleMessage("自動更新の設定"),
     "subscriptionUpdateFailed": MessageLookupByLibrary.simpleMessage(
       "サブスクリプションを更新できませんでした。もう一度お試しください。",
     ),
@@ -992,7 +1001,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "textScale": MessageLookupByLibrary.simpleMessage("テキストスケーリング"),
     "theme": MessageLookupByLibrary.simpleMessage("テーマ"),
     "themeColor": MessageLookupByLibrary.simpleMessage("テーマカラー"),
-    "themeDesc": MessageLookupByLibrary.simpleMessage("ダークモードの設定、色の調整"),
+    "themeDesc": MessageLookupByLibrary.simpleMessage("ダークモードと色"),
     "themeMode": MessageLookupByLibrary.simpleMessage("テーマモード"),
     "themeSkin": MessageLookupByLibrary.simpleMessage("テーマスキン"),
     "tight": MessageLookupByLibrary.simpleMessage("密"),
@@ -1001,6 +1010,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "tip": MessageLookupByLibrary.simpleMessage("ヒント"),
     "toggle": MessageLookupByLibrary.simpleMessage("トグル"),
     "tools": MessageLookupByLibrary.simpleMessage("ツール"),
+    "toolsCommon": MessageLookupByLibrary.simpleMessage("よく使う"),
+    "toolsNetworkConfig": MessageLookupByLibrary.simpleMessage("ネットワークと設定"),
     "tproxyPort": MessageLookupByLibrary.simpleMessage("Tproxyポート"),
     "trafficOverview": MessageLookupByLibrary.simpleMessage("通信量の概要"),
     "trafficPackage": MessageLookupByLibrary.simpleMessage("追加通信量"),

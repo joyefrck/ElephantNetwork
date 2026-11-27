@@ -204,4 +204,77 @@ void main() {
     expect(encoded, contains('\n'));
     expect(await mapListTask([1, 2, 3], _double), [2, 4, 6]);
   });
+  group('resolveAddedRules', () {
+    Rule rule(String content, String target) => Rule(
+      ruleAction: RuleAction.DOMAIN_SUFFIX,
+      content: content,
+      ruleTarget: target,
+    );
+
+    final rawConfig = <String, dynamic>{
+      'proxies': [
+        {'name': 'HK 01'},
+      ],
+      'proxy-groups': [
+        {'name': 'Proxy'},
+        {'name': 'US'},
+      ],
+    };
+
+    test('keeps known targets and maps proxy placeholder', () {
+      expect(
+        resolveAddedRules(
+          addedRules: [
+            rule('a.com', 'MATCH'),
+            rule('b.com', 'DIRECT'),
+            rule('c.com', 'REJECT'),
+            rule('d.com', 'US'),
+            rule('e.com', 'HK 01'),
+          ],
+          rules: ['DOMAIN,x.com,DIRECT', 'MATCH,Proxy'],
+          rawConfig: rawConfig,
+        ),
+        [
+          'DOMAIN-SUFFIX,a.com,Proxy',
+          'DOMAIN-SUFFIX,b.com,DIRECT',
+          'DOMAIN-SUFFIX,c.com,REJECT',
+          'DOMAIN-SUFFIX,d.com,US',
+          'DOMAIN-SUFFIX,e.com,HK 01',
+        ],
+      );
+    });
+
+    test('falls back to proxy for groups missing from the profile', () {
+      expect(
+        resolveAddedRules(
+          addedRules: [rule('a.com', 'Removed Group')],
+          rules: ['MATCH,Proxy'],
+          rawConfig: rawConfig,
+        ),
+        ['DOMAIN-SUFFIX,a.com,Proxy'],
+      );
+    });
+
+    test('uses first group when final rule is direct', () {
+      expect(
+        resolveAddedRules(
+          addedRules: [rule('a.com', 'MATCH')],
+          rules: ['MATCH,DIRECT'],
+          rawConfig: rawConfig,
+        ),
+        ['DOMAIN-SUFFIX,a.com,Proxy'],
+      );
+    });
+
+    test('drops unresolvable rules instead of breaking the config', () {
+      expect(
+        resolveAddedRules(
+          addedRules: [rule('a.com', 'MATCH'), rule('b.com', 'DIRECT')],
+          rules: const [],
+          rawConfig: const {},
+        ),
+        ['DOMAIN-SUFFIX,b.com,DIRECT'],
+      );
+    });
+  });
 }
