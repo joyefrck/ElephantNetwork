@@ -1,3 +1,10 @@
+## v3.0.0
+
+- Return real addresses for domestic domains instead of fake-ip addresses so banking, music and live-streaming apps no longer flag managed subscriptions as proxied; domestic domains resolve through domestic DNS.
+- Route ZA Bank (za.group) directly with domestic DNS resolution.
+- Simplify added rules with rule type examples, plain-language targets and one-click presets for Google AI, OpenAI and Claude; stale added-rule targets now resolve to the subscription proxy.
+- Show rule multi-select only after tapping Select, and lay out the tools page as a compact grid with unified outlined icons.
+
 ## v2.2.0
 
 - Add named theme skins with original Crayon doodle, Ocean voyage, Sakura and Starry night artwork, plus a custom background picture with adjustable strength; Ocean voyage is the default.
