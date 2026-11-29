@@ -1,4 +1,9 @@
 const _proxyDnsAddresses = ['1.1.1.1', '8.8.8.8'];
+const _directDnsServer = 'https://223.5.5.5/dns-query#RULES';
+const _directDomainSuffixes = ['za.group'];
+final _directRules = [
+  for (final suffix in _directDomainSuffixes) 'DOMAIN-SUFFIX,$suffix,DIRECT',
+];
 
 void applyXboardDnsPolicy(Map<String, dynamic> config) {
   final rules = List<String>.from(config['rules'] as List? ?? const []);
@@ -34,12 +39,14 @@ void applyXboardDnsPolicy(Map<String, dynamic> config) {
     'enhanced-mode': 'fake-ip',
     'fake-ip-range': '198.18.0.1/16',
     'fake-ip-filter': [
+      'geosite:cn',
+      'geosite:private',
+      for (final suffix in _directDomainSuffixes) '+.$suffix',
       '*.lan',
       '*.local',
       'localhost.ptlogin2.qq.com',
-      'dns.msftnsci.com',
-      'www.msftnsci.com',
-      'www.msftconnecttest.com',
+      '+.msftncsi.com',
+      '+.msftconnecttest.com',
     ],
     'default-nameserver': ['223.5.5.5', '119.29.29.29'],
     'nameserver': [
@@ -48,7 +55,9 @@ void applyXboardDnsPolicy(Map<String, dynamic> config) {
     ],
     'fallback': <String>[],
     'nameserver-policy': {
-      'geosite:cn': ['https://223.5.5.5/dns-query#RULES'],
+      'geosite:cn': [_directDnsServer],
+      for (final suffix in _directDomainSuffixes)
+        '+.$suffix': [_directDnsServer],
     },
     'proxy-server-nameserver': [
       'https://223.5.5.5/dns-query#DIRECT',
@@ -62,7 +71,11 @@ void applyXboardDnsPolicy(Map<String, dynamic> config) {
   config['rules'] = [
     for (final address in _proxyDnsAddresses)
       'IP-CIDR,$address/32,$proxyTarget,no-resolve',
+    ..._directRules,
     ...rules.where((rule) {
+      if (_directRules.contains(rule.trim())) {
+        return false;
+      }
       final parts = rule.split(',').map((part) => part.trim()).toList();
       return parts.length < 2 ||
           parts.first != 'IP-CIDR' ||
