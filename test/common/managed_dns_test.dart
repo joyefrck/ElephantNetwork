@@ -78,17 +78,25 @@ void main() {
             'https://8.8.8.8/dns-query#RULES',
           ]);
           expect(dns['fallback'], isEmpty);
-          expect(dns['nameserver-policy'].keys, ['geosite:cn']);
+          expect(dns['nameserver-policy'].keys, ['geosite:cn', '+.za.group']);
           expect(dns['nameserver-policy']['geosite:cn'], [
             'https://223.5.5.5/dns-query#RULES',
           ]);
+          expect(dns['nameserver-policy']['+.za.group'], [
+            'https://223.5.5.5/dns-query#RULES',
+          ]);
+          expect(
+            dns['fake-ip-filter'],
+            containsAll(['geosite:cn', 'geosite:private', '+.za.group']),
+          );
           expect(dns['proxy-server-nameserver'], [
             'https://223.5.5.5/dns-query#DIRECT',
             'https://223.6.6.6/dns-query#DIRECT',
           ]);
-          expect(config['rules'].take(2), [
+          expect(config['rules'].take(3), [
             'IP-CIDR,1.1.1.1/32,Renamed selector,no-resolve',
             'IP-CIDR,8.8.8.8/32,Renamed selector,no-resolve',
+            'DOMAIN-SUFFIX,za.group,DIRECT',
           ]);
         },
       );
