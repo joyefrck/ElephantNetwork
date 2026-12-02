@@ -42,6 +42,10 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
       if (mounted) setState(() => _isUpdatingSubscription = false);
     }
     if (mounted) {
+      if (widget.syncSubscription == null &&
+          !ref.read(xboardSessionControllerProvider).isAuthenticated) {
+        return;
+      }
       context.showNotifier(
         succeeded
             ? context.appLocalizations.subscriptionUpdated

@@ -1,7 +1,67 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'xboard_config.dart';
+
+typedef XboardNetworkConnectivityCheck = Future<bool?> Function();
+
+Future<bool?> defaultXboardNetworkConnectivityCheck() async {
+  try {
+    final results = await Connectivity().checkConnectivity();
+    if (results.isEmpty ||
+        results.every((item) => item == ConnectivityResult.none)) {
+      return false;
+    }
+    return true;
+  } catch (_) {
+    return null;
+  }
+}
+
+enum XboardDomainResolutionPhase {
+  idle,
+  loadingConfig,
+  probing,
+  selected,
+  fallback,
+  offline,
+}
+
+class XboardDomainResolutionState {
+  const XboardDomainResolutionState({
+    required this.phase,
+    this.selectedUrl,
+    this.latencyMs,
+    this.candidateCount = 0,
+  });
+
+  const XboardDomainResolutionState.idle()
+    : phase = XboardDomainResolutionPhase.idle,
+      selectedUrl = null,
+      latencyMs = null,
+      candidateCount = 0;
+
+  final XboardDomainResolutionPhase phase;
+  final String? selectedUrl;
+  final int? latencyMs;
+  final int candidateCount;
+
+  String? get host {
+    final value = selectedUrl;
+    if (value == null || value.isEmpty) return null;
+    final host = Uri.tryParse(value)?.host;
+    return host == null || host.isEmpty ? null : host;
+  }
+
+  bool get isResolving =>
+      phase == XboardDomainResolutionPhase.loadingConfig ||
+      phase == XboardDomainResolutionPhase.probing;
+}
 
 abstract interface class XboardDomainTransport {
   Future<Object?> fetchConfig(Uri uri);
@@ -15,8 +75,8 @@ class DioXboardDomainTransport implements XboardDomainTransport {
           dio ??
           Dio(
             BaseOptions(
-              connectTimeout: const Duration(seconds: 4),
-              receiveTimeout: const Duration(seconds: 4),
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 15),
             ),
           );
 
@@ -34,6 +94,8 @@ class DioXboardDomainTransport implements XboardDomainTransport {
       final response = await _dio.getUri<Object?>(
         uri,
         options: Options(
+          sendTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 6),
           headers: const {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'},
           validateStatus: (status) => status != null && status < 500,
         ),
@@ -52,8 +114,16 @@ abstract interface class XboardDomainStore {
   Future<void> write(String value);
 }
 
-class PreferencesXboardDomainStore implements XboardDomainStore {
+abstract interface class XboardDomainCandidatesStore {
+  Future<List<XboardDomainCandidate>> readCandidates();
+
+  Future<void> writeCandidates(List<XboardDomainCandidate> candidates);
+}
+
+class PreferencesXboardDomainStore
+    implements XboardDomainStore, XboardDomainCandidatesStore {
   static const _key = 'xboard.runtime_api_base_url';
+  static const _candidatesKey = 'xboard.runtime_api_domain_candidates';
 
   @override
   Future<String?> read() async {
@@ -64,27 +134,84 @@ class PreferencesXboardDomainStore implements XboardDomainStore {
   Future<void> write(String value) async {
     await (await SharedPreferences.getInstance()).setString(_key, value);
   }
+
+  @override
+  Future<List<XboardDomainCandidate>> readCandidates() async {
+    final raw = (await SharedPreferences.getInstance()).getString(
+      _candidatesKey,
+    );
+    if (raw == null || raw.trim().isEmpty) return const [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    return XboardDomainResolver.parseCandidates(decoded);
+  }
+
+  @override
+  Future<void> writeCandidates(List<XboardDomainCandidate> candidates) async {
+    final encoded = jsonEncode([
+      for (final item in candidates)
+        {
+          'url': item.url,
+          'weight': item.weight,
+          'healthPath': item.healthPath,
+        },
+    ]);
+    await (await SharedPreferences.getInstance()).setString(
+      _candidatesKey,
+      encoded,
+    );
+  }
 }
 
 class XboardDomainResolver {
   XboardDomainResolver({
     XboardDomainTransport? transport,
     XboardDomainStore? store,
+    XboardNetworkConnectivityCheck? hasNetworkConnection,
+    Duration retryCooldown = const Duration(seconds: 10),
   }) : _transport = transport ?? DioXboardDomainTransport(),
-       _store = store ?? PreferencesXboardDomainStore();
+       _store = store ?? PreferencesXboardDomainStore(),
+       _hasNetworkConnection =
+           hasNetworkConnection ?? defaultXboardNetworkConnectivityCheck,
+       _retryCooldown = retryCooldown;
 
   final XboardDomainTransport _transport;
   final XboardDomainStore _store;
+  final XboardNetworkConnectivityCheck _hasNetworkConnection;
+  final Duration _retryCooldown;
+  final ValueNotifier<XboardDomainResolutionState> _state = ValueNotifier(
+    const XboardDomainResolutionState.idle(),
+  );
   Future<String>? _activeResolve;
   String? _current;
+  DateTime? _lastResolvedAt;
+  Set<String> _unhealthyHosts = const {};
+  List<String> _healthyBaseUrls = const [];
+  int _generation = 0;
 
   String get current => _current ?? XboardConfig.baseUrl;
+
+  Set<String> get unhealthyHosts => _unhealthyHosts;
+
+  List<String> get healthyBaseUrls => _healthyBaseUrls;
+
+  ValueListenable<XboardDomainResolutionState> get stateListenable => _state;
+
+  XboardDomainResolutionState get state => _state.value;
 
   Future<String> resolve({
     bool force = false,
     Set<String> excludedBaseUrls = const {},
   }) async {
-    if (!force && _current != null) return _current!;
+    if (!force && _current != null) {
+      if (_state.value.phase == XboardDomainResolutionPhase.selected) {
+        return _current!;
+      }
+      if (_lastResolvedAt != null &&
+          DateTime.now().difference(_lastResolvedAt!) < _retryCooldown) {
+        return _current!;
+      }
+    }
     if (!force && _activeResolve != null) return _activeResolve!;
     final future = _resolve(excludedBaseUrls);
     _activeResolve = future;
@@ -96,12 +223,44 @@ class XboardDomainResolver {
   }
 
   Future<String> _resolve(Set<String> excludedBaseUrls) async {
-    final cached = _normalize(await _store.read());
+    final generation = ++_generation;
+    _emitState(
+      generation,
+      XboardDomainResolutionState(
+        phase: XboardDomainResolutionPhase.loadingConfig,
+        selectedUrl: _current,
+      ),
+    );
+    final cached = _normalize(await _readCachedUrl());
     final fallback = cached ?? _normalize(XboardConfig.baseUrl)!;
+    if (await _hasNetworkConnection() == false) {
+      if (generation == _generation) {
+        _current = fallback;
+        _lastResolvedAt = DateTime.now();
+        _unhealthyHosts = const {};
+        _healthyBaseUrls = const [];
+        _emitState(
+          generation,
+          XboardDomainResolutionState(
+            phase: XboardDomainResolutionPhase.offline,
+            selectedUrl: fallback,
+          ),
+        );
+      }
+      return fallback;
+    }
     final excluded = excludedBaseUrls.map(_normalize).nonNulls.toSet();
     final candidates = (await _candidates(
       fallback,
     )).where((candidate) => !excluded.contains(candidate.url)).toList();
+    _emitState(
+      generation,
+      XboardDomainResolutionState(
+        phase: XboardDomainResolutionPhase.probing,
+        selectedUrl: _current,
+        candidateCount: candidates.length,
+      ),
+    );
     final probes = await Future.wait(
       candidates.map((candidate) async {
         final stopwatch = Stopwatch()..start();
@@ -117,40 +276,104 @@ class XboardDomainResolver {
         final weight = right.candidate.weight.compareTo(left.candidate.weight);
         return weight != 0 ? weight : left.latency.compareTo(right.latency);
       });
-    final selected = available.isEmpty
-        ? fallback
-        : available.first.candidate.url;
-    _current = selected;
-    await _store.write(selected);
-    return selected;
+    if (available.isNotEmpty) {
+      final best = available.first;
+      if (generation == _generation) {
+        _current = best.candidate.url;
+        _lastResolvedAt = DateTime.now();
+        _healthyBaseUrls = available
+            .map((probe) => probe.candidate.url)
+            .toList(growable: false);
+        _unhealthyHosts = probes
+            .where((probe) => !probe.available)
+            .map((probe) => Uri.tryParse(probe.candidate.url)?.host)
+            .nonNulls
+            .where((host) => host.isNotEmpty)
+            .toSet();
+        await _writeCachedUrl(best.candidate.url);
+        _emitState(
+          generation,
+          XboardDomainResolutionState(
+            phase: XboardDomainResolutionPhase.selected,
+            selectedUrl: best.candidate.url,
+            latencyMs: best.latency,
+            candidateCount: candidates.length,
+          ),
+        );
+      }
+      return best.candidate.url;
+    }
+    final connected = await _hasNetworkConnection();
+    if (generation == _generation) {
+      _current = fallback;
+      _lastResolvedAt = DateTime.now();
+      _unhealthyHosts = const {};
+      _healthyBaseUrls = const [];
+      if (connected == false) {
+        _emitState(
+          generation,
+          XboardDomainResolutionState(
+            phase: XboardDomainResolutionPhase.offline,
+            selectedUrl: fallback,
+            candidateCount: candidates.length,
+          ),
+        );
+      } else {
+        await _writeCachedUrl(fallback);
+        _emitState(
+          generation,
+          XboardDomainResolutionState(
+            phase: XboardDomainResolutionPhase.fallback,
+            selectedUrl: fallback,
+            candidateCount: candidates.length,
+          ),
+        );
+      }
+    }
+    return fallback;
+  }
+
+  void _emitState(int generation, XboardDomainResolutionState nextState) {
+    if (generation == _generation) {
+      _state.value = nextState;
+    }
+  }
+
+  Future<String?> _readCachedUrl() async {
+    try {
+      return await _store.read();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeCachedUrl(String value) async {
+    try {
+      await _store.write(value);
+    } catch (_) {}
   }
 
   Future<List<XboardDomainCandidate>> _candidates(String fallback) async {
+    final remote = await _fetchRemoteCandidates();
     final result = <XboardDomainCandidate>[];
-    try {
-      final payload = await _transport.fetchConfig(
-        Uri.parse(XboardConfig.domainConfigUrl),
-      );
-      if (payload is Map && payload['domains'] is List) {
-        for (final item in payload['domains'] as List) {
-          if (item is! Map || item['enabled'] == false) continue;
-          final url = _normalize(item['url']?.toString());
-          if (url == null) continue;
-          final healthPath = item['healthPath']?.toString().trim();
-          result.add(
-            XboardDomainCandidate(
-              url: url,
-              weight: int.tryParse(item['weight']?.toString() ?? '') ?? 0,
-              healthPath: healthPath == null || healthPath.isEmpty
-                  ? XboardConfig.healthPath
-                  : healthPath.startsWith('/')
-                  ? healthPath
-                  : '/$healthPath',
-            ),
-          );
-        }
+    if (remote.isNotEmpty) {
+      await _writeCachedCandidates(remote);
+      result.addAll(remote);
+    } else {
+      final cachedCandidates = await _readCachedCandidates();
+      result.addAll(cachedCandidates);
+      for (final seed in XboardConfig.fallbackDomains) {
+        final url = _normalize(seed.url);
+        if (url == null) continue;
+        result.add(
+          XboardDomainCandidate(
+            url: url,
+            weight: seed.weight,
+            healthPath: XboardConfig.healthPath,
+          ),
+        );
       }
-    } catch (_) {}
+    }
     result.add(
       XboardDomainCandidate(
         url: fallback,
@@ -160,6 +383,98 @@ class XboardDomainResolver {
     );
     final seen = <String>{};
     return result.where((candidate) => seen.add(candidate.url)).toList();
+  }
+
+  Future<List<XboardDomainCandidate>> _fetchRemoteCandidates() async {
+    final uris = <Uri>[];
+    final seen = <String>{};
+    for (final raw in [
+      XboardConfig.domainConfigUrl,
+      XboardConfig.domainConfigFallbackUrl,
+    ]) {
+      final uri = Uri.tryParse(raw.trim());
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) continue;
+      if (seen.add(uri.toString())) {
+        uris.add(uri);
+      }
+    }
+    if (uris.isEmpty) return const [];
+    final completer = Completer<List<XboardDomainCandidate>>();
+    var remaining = uris.length;
+    for (final uri in uris) {
+      unawaited(
+        _transport
+            .fetchConfig(uri)
+            .then((payload) {
+              final parsed = _parsePayload(payload);
+              if (parsed.isNotEmpty && !completer.isCompleted) {
+                completer.complete(parsed);
+              }
+            })
+            .catchError((_) {})
+            .whenComplete(() {
+              remaining--;
+              if (remaining == 0 && !completer.isCompleted) {
+                completer.complete(const []);
+              }
+            }),
+      );
+    }
+    return completer.future;
+  }
+
+  Future<List<XboardDomainCandidate>> _readCachedCandidates() async {
+    final store = _store;
+    if (store is XboardDomainCandidatesStore) {
+      try {
+        return await (store as XboardDomainCandidatesStore).readCandidates();
+      } catch (_) {
+        return const [];
+      }
+    }
+    return const [];
+  }
+
+  Future<void> _writeCachedCandidates(
+    List<XboardDomainCandidate> candidates,
+  ) async {
+    final store = _store;
+    if (store is XboardDomainCandidatesStore) {
+      try {
+        await (store as XboardDomainCandidatesStore).writeCandidates(
+          candidates,
+        );
+      } catch (_) {}
+    }
+  }
+
+  static List<XboardDomainCandidate> _parsePayload(Object? payload) {
+    if (payload is Map && payload['domains'] is List) {
+      return parseCandidates(payload['domains'] as List);
+    }
+    return const [];
+  }
+
+  static List<XboardDomainCandidate> parseCandidates(List<Object?> items) {
+    final result = <XboardDomainCandidate>[];
+    for (final item in items) {
+      if (item is! Map || item['enabled'] == false) continue;
+      final url = _normalize(item['url']?.toString());
+      if (url == null) continue;
+      final healthPath = item['healthPath']?.toString().trim();
+      result.add(
+        XboardDomainCandidate(
+          url: url,
+          weight: int.tryParse(item['weight']?.toString() ?? '') ?? 0,
+          healthPath: healthPath == null || healthPath.isEmpty
+              ? XboardConfig.healthPath
+              : healthPath.startsWith('/')
+              ? healthPath
+              : '/$healthPath',
+        ),
+      );
+    }
+    return result;
   }
 
   static String? _normalize(String? value) {

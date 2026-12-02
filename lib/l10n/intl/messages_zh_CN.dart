@@ -59,25 +59,53 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m18(appName) =>
       "1. 打开 系统设置 > 隐私与安全性\n2. 选择 定位服务\n3. 在右侧列表中找到并勾选 ${appName}\n\n完成设置后，返回应用即可正常使用。感谢您的配合。";
 
-  static String m19(count) => "${count} 分钟前";
+  static String m19(statusCode) =>
+      "网关错误（HTTP ${statusCode}），上游服务无响应，请刷新线路或稍后重试";
 
-  static String m20(count) => "${count} 个月前";
+  static String m20(host) => "目标服务器拒绝连接（${host}），请刷新线路或稍后重试";
 
-  static String m21(label) => "暂无${label}";
+  static String m21(host) => "网络连接被中断或重置（${host}），可能被当前网络或防火墙拦截，请切换网络或刷新线路";
 
-  static String m22(label) => "${label}必须为数字";
+  static String m22(host) => "连接服务器超时（${host}），当前线路可能无法直连，请刷新线路或切换网络";
 
-  static String m23(label) => "${label} 必须在 1024 到 49151 之间";
+  static String m23(host) => "域名解析失败（DNS 无法解析 ${host}），请检查网络 DNS 或刷新线路重试";
 
-  static String m24(count) => "${count} 秒";
+  static String m24(statusCode) => "网关连接异常（HTTP ${statusCode}），请刷新线路或稍后重试";
 
-  static String m25(count) => "已选择 ${count} 项";
+  static String m25(statusCode) => "网关超时（HTTP ${statusCode}），上游服务器响应过慢，请稍后重试";
 
-  static String m26(label) => "${label}必须为URL";
+  static String m26(statusCode) =>
+      "网关/服务暂不可用（HTTP ${statusCode}），服务器可能正在维护，请稍后重试";
 
-  static String m27(version, build) => "v${version}（构建号 ${build}）";
+  static String m27(host) => "服务器响应超时（${host}），网关或后端处理过慢，请稍后重试";
 
-  static String m28(count) => "${count} 年前";
+  static String m28(statusCode) => "服务器内部错误（HTTP ${statusCode}），请稍后重试";
+
+  static String m29(host) => "安全连接（SSL/TLS）校验失败（${host}），请检查系统时间是否正确或网络是否受限";
+
+  static String m30(host) => "线路检测未通过，当前使用：${host}";
+
+  static String m31(host) => "当前登录域名：${host}";
+
+  static String m32(count) => "${count} 分钟前";
+
+  static String m33(count) => "${count} 个月前";
+
+  static String m34(label) => "暂无${label}";
+
+  static String m35(label) => "${label}必须为数字";
+
+  static String m36(label) => "${label} 必须在 1024 到 49151 之间";
+
+  static String m37(count) => "${count} 秒";
+
+  static String m38(count) => "已选择 ${count} 项";
+
+  static String m39(label) => "${label}必须为URL";
+
+  static String m40(version, build) => "v${version}（构建号 ${build}）";
+
+  static String m41(count) => "${count} 年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -469,6 +497,36 @@ class MessageLookup extends MessageLookupByLibrary {
     "logLevel": MessageLookupByLibrary.simpleMessage("日志等级"),
     "logcat": MessageLookupByLibrary.simpleMessage("日志捕获"),
     "logcatDesc": MessageLookupByLibrary.simpleMessage("禁用将会隐藏日志入口"),
+    "loginErrorBadGateway": m19,
+    "loginErrorConnectionRefused": m20,
+    "loginErrorConnectionReset": m21,
+    "loginErrorConnectionTimeout": m22,
+    "loginErrorDnsFailed": m23,
+    "loginErrorGatewayError": m24,
+    "loginErrorGatewayTimeout": m25,
+    "loginErrorGatewayUnavailable": m26,
+    "loginErrorLocalProxy": MessageLookupByLibrary.simpleMessage(
+      "本地代理连接失败，请关闭其他代理软件或系统代理后重试",
+    ),
+    "loginErrorNoNetwork": MessageLookupByLibrary.simpleMessage(
+      "当前设备未连接网络，请检查 Wi-Fi 或移动数据后重试",
+    ),
+    "loginErrorRateLimited": MessageLookupByLibrary.simpleMessage(
+      "登录请求过于频繁（HTTP 429），请稍后再试",
+    ),
+    "loginErrorResponseTimeout": m27,
+    "loginErrorServerError": m28,
+    "loginErrorSslFailed": m29,
+    "loginRouteFallback": m30,
+    "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
+      "正在加载系统线路配置...",
+    ),
+    "loginRouteOffline": MessageLookupByLibrary.simpleMessage(
+      "当前未连接网络，暂无法检测登录域名",
+    ),
+    "loginRouteProbing": MessageLookupByLibrary.simpleMessage("正在检测可用登录域名..."),
+    "loginRouteRefresh": MessageLookupByLibrary.simpleMessage("重新检测线路"),
+    "loginRouteSelected": m31,
     "logs": MessageLookupByLibrary.simpleMessage("日志"),
     "logsDesc": MessageLookupByLibrary.simpleMessage("运行日志"),
     "logsTest": MessageLookupByLibrary.simpleMessage("日志测试"),
@@ -486,10 +544,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "min": MessageLookupByLibrary.simpleMessage("最小"),
     "minimizeOnExit": MessageLookupByLibrary.simpleMessage("退出时最小化"),
     "minimizeOnExitDesc": MessageLookupByLibrary.simpleMessage("修改系统默认退出事件"),
-    "minutesAgo": m19,
+    "minutesAgo": m32,
     "mixedPort": MessageLookupByLibrary.simpleMessage("混合端口"),
     "mode": MessageLookupByLibrary.simpleMessage("模式"),
-    "monthsAgo": m20,
+    "monthsAgo": m33,
     "more": MessageLookupByLibrary.simpleMessage("更多"),
     "name": MessageLookupByLibrary.simpleMessage("名称"),
     "nameserver": MessageLookupByLibrary.simpleMessage("域名服务器"),
@@ -520,8 +578,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "none": MessageLookupByLibrary.simpleMessage("无"),
     "notSelectedTip": MessageLookupByLibrary.simpleMessage("当前代理组无法选中"),
     "nullProfileDesc": MessageLookupByLibrary.simpleMessage("没有配置文件,请先添加配置文件"),
-    "nullTip": m21,
-    "numberTip": m22,
+    "nullTip": m34,
+    "numberTip": m35,
     "onDemand": MessageLookupByLibrary.simpleMessage("按需运行"),
     "onDemandDesc": MessageLookupByLibrary.simpleMessage("配置程序特定场景运行状态"),
     "onlyIcon": MessageLookupByLibrary.simpleMessage("仅图标"),
@@ -560,7 +618,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "port": MessageLookupByLibrary.simpleMessage("端口"),
     "portConflictTip": MessageLookupByLibrary.simpleMessage("请输入不同的端口"),
-    "portTip": m23,
+    "portTip": m36,
     "preferH3Desc": MessageLookupByLibrary.simpleMessage("优先使用DOH的http/3"),
     "prerequisites": MessageLookupByLibrary.simpleMessage("前置条件"),
     "pressKeyboard": MessageLookupByLibrary.simpleMessage("请按下按键"),
@@ -774,7 +832,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("搜索"),
     "seconds": MessageLookupByLibrary.simpleMessage("秒"),
-    "secondsCount": m24,
+    "secondsCount": m37,
     "selectAll": MessageLookupByLibrary.simpleMessage("全选"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("选择代理"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage("选择代理集"),
@@ -783,7 +841,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "selectSplitStrategy": MessageLookupByLibrary.simpleMessage("请选择分流策略"),
     "selectSubRule": MessageLookupByLibrary.simpleMessage("请选择子规则"),
     "selected": MessageLookupByLibrary.simpleMessage("已选择"),
-    "selectedCountTitle": m25,
+    "selectedCountTitle": m38,
     "serviceAvailability": MessageLookupByLibrary.simpleMessage("服务可用性"),
     "serviceUnavailable": MessageLookupByLibrary.simpleMessage("暂时无法连接大象网络"),
     "settings": MessageLookupByLibrary.simpleMessage("设置"),
@@ -913,14 +971,14 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("上传"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
     "urlDesc": MessageLookupByLibrary.simpleMessage("通过URL获取配置文件"),
-    "urlTip": m26,
+    "urlTip": m39,
     "useAnotherAccount": MessageLookupByLibrary.simpleMessage("使用其他账号"),
     "useHosts": MessageLookupByLibrary.simpleMessage("使用Hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("使用系统Hosts"),
     "used": MessageLookupByLibrary.simpleMessage("已用"),
     "userAgent": MessageLookupByLibrary.simpleMessage("用户代理"),
     "value": MessageLookupByLibrary.simpleMessage("值"),
-    "versionWithBuild": m27,
+    "versionWithBuild": m40,
     "view": MessageLookupByLibrary.simpleMessage("查看"),
     "vpnConfigChangeDetected": MessageLookupByLibrary.simpleMessage(
       "检测到VPN相关配置改动",
@@ -934,7 +992,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "内置浏览器不可用，已改用系统浏览器打开。",
     ),
     "whitelistMode": MessageLookupByLibrary.simpleMessage("白名单模式"),
-    "yearsAgo": m28,
+    "yearsAgo": m41,
     "zh_CN": MessageLookupByLibrary.simpleMessage("中文简体"),
   };
 }

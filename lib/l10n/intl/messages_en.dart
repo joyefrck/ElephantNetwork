@@ -64,27 +64,64 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m18(appName) =>
       "1. Open System Settings > Privacy & Security\n2. Choose Location Services\n3. Find and check ${appName} in the right list\n\nAfter completing the setup, return to the app and use it normally. Thank you for your cooperation.";
 
-  static String m19(count) =>
+  static String m19(statusCode) =>
+      "Bad gateway (HTTP ${statusCode}). The upstream server did not respond; please refresh the route or try again later.";
+
+  static String m20(host) =>
+      "Connection refused by ${host}. Please refresh the route or try again later.";
+
+  static String m21(host) =>
+      "Connection was reset or interrupted (${host}). It may be blocked by your network or firewall; try switching networks or refreshing the route.";
+
+  static String m22(host) =>
+      "Connection timed out (${host}). The route may be unreachable; try refreshing the route or switching networks.";
+
+  static String m23(host) =>
+      "DNS lookup failed for ${host}. Please check your DNS settings or refresh the route.";
+
+  static String m24(statusCode) =>
+      "Gateway connection error (HTTP ${statusCode}). Please refresh the route or try again later.";
+
+  static String m25(statusCode) =>
+      "Gateway timeout (HTTP ${statusCode}). The upstream server took too long to respond; please try again later.";
+
+  static String m26(statusCode) =>
+      "Service unavailable (HTTP ${statusCode}). The server may be under maintenance; please try again later.";
+
+  static String m27(host) =>
+      "Server response timed out (${host}). The gateway or server is slow to respond; please try again later.";
+
+  static String m28(statusCode) =>
+      "Internal server error (HTTP ${statusCode}). Please try again later.";
+
+  static String m29(host) =>
+      "Secure connection (SSL/TLS) failed for ${host}. Please verify your system clock or network environment.";
+
+  static String m30(host) => "Route check failed, using: ${host}";
+
+  static String m31(host) => "Sign-in domain: ${host}";
+
+  static String m32(count) =>
       "${Intl.plural(count, one: '1 minute ago', other: '${count} minutes ago')}";
 
-  static String m20(count) =>
+  static String m33(count) =>
       "${Intl.plural(count, one: '1 month ago', other: '${count} months ago')}";
 
-  static String m21(label) => "No ${label} yet";
+  static String m34(label) => "No ${label} yet";
 
-  static String m22(label) => "${label} must be a number";
+  static String m35(label) => "${label} must be a number";
 
-  static String m23(label) => "${label} must be between 1024 and 49151";
+  static String m36(label) => "${label} must be between 1024 and 49151";
 
-  static String m24(count) => "${count} seconds";
+  static String m37(count) => "${count} seconds";
 
-  static String m25(count) => "${count} items have been selected";
+  static String m38(count) => "${count} items have been selected";
 
-  static String m26(label) => "${label} must be a url";
+  static String m39(label) => "${label} must be a url";
 
-  static String m27(version, build) => "v${version} (Build ${build})";
+  static String m40(version, build) => "v${version} (Build ${build})";
 
-  static String m28(count) =>
+  static String m41(count) =>
       "${Intl.plural(count, one: '1 year ago', other: '${count} years ago')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
@@ -659,6 +696,40 @@ class MessageLookup extends MessageLookupByLibrary {
     "logcatDesc": MessageLookupByLibrary.simpleMessage(
       "Disabling will hide the log entry",
     ),
+    "loginErrorBadGateway": m19,
+    "loginErrorConnectionRefused": m20,
+    "loginErrorConnectionReset": m21,
+    "loginErrorConnectionTimeout": m22,
+    "loginErrorDnsFailed": m23,
+    "loginErrorGatewayError": m24,
+    "loginErrorGatewayTimeout": m25,
+    "loginErrorGatewayUnavailable": m26,
+    "loginErrorLocalProxy": MessageLookupByLibrary.simpleMessage(
+      "Local proxy connection failed. Please disable other proxy apps or system proxy and try again.",
+    ),
+    "loginErrorNoNetwork": MessageLookupByLibrary.simpleMessage(
+      "No network connection. Please check your Wi-Fi or mobile data and try again.",
+    ),
+    "loginErrorRateLimited": MessageLookupByLibrary.simpleMessage(
+      "Too many sign-in attempts (HTTP 429). Please wait a moment and try again.",
+    ),
+    "loginErrorResponseTimeout": m27,
+    "loginErrorServerError": m28,
+    "loginErrorSslFailed": m29,
+    "loginRouteFallback": m30,
+    "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
+      "Loading system route configuration...",
+    ),
+    "loginRouteOffline": MessageLookupByLibrary.simpleMessage(
+      "No internet connection, unable to detect domain",
+    ),
+    "loginRouteProbing": MessageLookupByLibrary.simpleMessage(
+      "Checking available sign-in domains...",
+    ),
+    "loginRouteRefresh": MessageLookupByLibrary.simpleMessage(
+      "Re-detect route",
+    ),
+    "loginRouteSelected": m31,
     "logs": MessageLookupByLibrary.simpleMessage("Logs"),
     "logsDesc": MessageLookupByLibrary.simpleMessage("Runtime logs"),
     "logsTest": MessageLookupByLibrary.simpleMessage("Logs test"),
@@ -682,10 +753,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "minimizeOnExitDesc": MessageLookupByLibrary.simpleMessage(
       "Modify the default system exit event",
     ),
-    "minutesAgo": m19,
+    "minutesAgo": m32,
     "mixedPort": MessageLookupByLibrary.simpleMessage("Mixed Port"),
     "mode": MessageLookupByLibrary.simpleMessage("Mode"),
-    "monthsAgo": m20,
+    "monthsAgo": m33,
     "more": MessageLookupByLibrary.simpleMessage("More"),
     "name": MessageLookupByLibrary.simpleMessage("Name"),
     "nameserver": MessageLookupByLibrary.simpleMessage("Nameserver"),
@@ -738,8 +809,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "nullProfileDesc": MessageLookupByLibrary.simpleMessage(
       "No profile, Please add a profile",
     ),
-    "nullTip": m21,
-    "numberTip": m22,
+    "nullTip": m34,
+    "numberTip": m35,
     "onDemand": MessageLookupByLibrary.simpleMessage("On Demand"),
     "onDemandDesc": MessageLookupByLibrary.simpleMessage(
       "Configure the program running state for specific scenarios",
@@ -792,7 +863,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "portConflictTip": MessageLookupByLibrary.simpleMessage(
       "Please enter a different port",
     ),
-    "portTip": m23,
+    "portTip": m36,
     "preferH3Desc": MessageLookupByLibrary.simpleMessage(
       "Prioritize the use of DOH\'s http/3",
     ),
@@ -1096,7 +1167,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("Search"),
     "seconds": MessageLookupByLibrary.simpleMessage("Seconds"),
-    "secondsCount": m24,
+    "secondsCount": m37,
     "selectAll": MessageLookupByLibrary.simpleMessage("Select all"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Select proxies"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage(
@@ -1113,7 +1184,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Please select sub rule",
     ),
     "selected": MessageLookupByLibrary.simpleMessage("Selected"),
-    "selectedCountTitle": m25,
+    "selectedCountTitle": m38,
     "serviceAvailability": MessageLookupByLibrary.simpleMessage(
       "Service availability",
     ),
@@ -1301,7 +1372,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "urlDesc": MessageLookupByLibrary.simpleMessage(
       "Obtain profile through URL",
     ),
-    "urlTip": m26,
+    "urlTip": m39,
     "useAnotherAccount": MessageLookupByLibrary.simpleMessage(
       "Use another account",
     ),
@@ -1310,7 +1381,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "used": MessageLookupByLibrary.simpleMessage("Used"),
     "userAgent": MessageLookupByLibrary.simpleMessage("User-Agent"),
     "value": MessageLookupByLibrary.simpleMessage("Value"),
-    "versionWithBuild": m27,
+    "versionWithBuild": m40,
     "view": MessageLookupByLibrary.simpleMessage("View"),
     "vpnConfigChangeDetected": MessageLookupByLibrary.simpleMessage(
       "VPN configuration change detected",
@@ -1328,7 +1399,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Embedded browser is unavailable. Opened in your system browser.",
     ),
     "whitelistMode": MessageLookupByLibrary.simpleMessage("Whitelist mode"),
-    "yearsAgo": m28,
+    "yearsAgo": m41,
     "zh_CN": MessageLookupByLibrary.simpleMessage("Simplified Chinese"),
   };
 }

@@ -375,6 +375,9 @@ class GlobalState {
       final profileReady = await container
           .read(xboardSessionControllerProvider.notifier)
           .syncManagedProfile(maxRetries: 3);
+      if (!container.read(xboardSessionControllerProvider).isAuthenticated) {
+        return;
+      }
       final accountId = container
           .read(xboardSessionControllerProvider)
           .session
@@ -391,7 +394,8 @@ class GlobalState {
           .read(profilesActionProvider.notifier)
           .autoUpdateProfiles();
       container.read(initProvider.notifier).value = true;
-      if (!profileReady) {
+      if (!profileReady &&
+          container.read(xboardSessionControllerProvider).isAuthenticated) {
         showNotifier(currentAppLocalizations.managedSubscriptionUnavailable);
       }
     } catch (_) {

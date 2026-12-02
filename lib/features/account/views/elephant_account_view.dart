@@ -240,13 +240,7 @@ class ElephantAccountView extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                OutlinedButton.icon(
-                  onPressed: () => ref
-                      .read(xboardSessionControllerProvider.notifier)
-                      .logout(),
-                  icon: const Icon(Icons.logout),
-                  label: Text(l10n.signOut),
-                ),
+                const _SignOutButton(),
               ],
             ),
           ),
@@ -301,6 +295,45 @@ class _WebEntry extends StatelessWidget {
       title: Text(label),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
+    );
+  }
+}
+
+class _SignOutButton extends ConsumerStatefulWidget {
+  const _SignOutButton();
+
+  @override
+  ConsumerState<_SignOutButton> createState() => _SignOutButtonState();
+}
+
+class _SignOutButtonState extends ConsumerState<_SignOutButton> {
+  bool _signingOut = false;
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await ref.read(xboardSessionControllerProvider.notifier).logout();
+    } finally {
+      if (mounted) {
+        setState(() => _signingOut = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    return OutlinedButton.icon(
+      key: const Key('account-sign-out'),
+      onPressed: _signingOut ? null : _signOut,
+      icon: _signingOut
+          ? const SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.logout),
+      label: Text(l10n.signOut),
     );
   }
 }

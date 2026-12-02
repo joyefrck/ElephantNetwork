@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -183,14 +184,19 @@ extension ProfileExtension on Profile {
     return _getFile();
   }
 
-  Future<({Profile profile, Uint8List bytes})> download() async {
+  Future<({Profile profile, Uint8List bytes})> download({
+    CancelToken? cancelToken,
+  }) async {
     if (type != ProfileType.url) {
       throw StateError('Only URL profiles can be downloaded');
     }
     final subscriptionUrl = source == ProfileSource.xboard
         ? XboardConfig.managedSubscriptionUri(url).toString()
         : url;
-    final response = await request.getFileResponseForUrl(subscriptionUrl);
+    final response = await request.getFileResponseForUrl(
+      subscriptionUrl,
+      cancelToken: cancelToken,
+    );
     final disposition = response.headers.value('content-disposition');
     final userinfo = response.headers.value('subscription-userinfo');
     return (
@@ -206,8 +212,8 @@ extension ProfileExtension on Profile {
     );
   }
 
-  Future<Profile> update() async {
-    final result = await download();
+  Future<Profile> update({CancelToken? cancelToken}) async {
+    final result = await download(cancelToken: cancelToken);
     return result.profile.saveFile(result.bytes);
   }
 

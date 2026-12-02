@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fl_clash/common/data_mutation.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/account/account.dart';
 import 'package:fl_clash/models/models.dart';
@@ -244,6 +245,154 @@ void main() {
       expect(container.read(groupsProvider), isEmpty);
     },
   );
+
+  test(
+    'reconcile does not hold dataMutationQueue during download and respects cancel',
+    () async {
+      final profile = Profile.normal(label: 'Managed').copyWith(
+        source: ProfileSource.xboard,
+        ownerAccountId: _account.accountId,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+          profilesProvider.overrideWith(() => _TestProfiles([profile])),
+          setupActionProvider.overrideWith(() => _ImmediateSetupAction()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final downloadStarted = Completer<void>();
+      final releaseDownload = Completer<void>();
+      late final RiverpodXboardManagedProfileGateway gateway;
+      final gatewayProvider = Provider<RiverpodXboardManagedProfileGateway>((
+        ref,
+      ) {
+        return gateway = RiverpodXboardManagedProfileGateway(
+          ref,
+          updateProfile: (candidate) async {
+            downloadStarted.complete();
+            await releaseDownload.future;
+            return candidate;
+          },
+          hasNodes: () => true,
+        );
+      });
+
+      final reconciliation = container
+          .read(gatewayProvider)
+          .reconcile(Uri.parse('https://example.com/new'), _account);
+      await downloadStarted.future;
+
+      final queuedResult = await dataMutationQueue
+          .run(() async => 'unblocked')
+          .timeout(const Duration(milliseconds: 200));
+      expect(queuedResult, 'unblocked');
+
+      gateway.cancelActiveReconcile();
+      releaseDownload.complete();
+      await reconciliation;
+
+      final setupAction =
+          container.read(setupActionProvider.notifier) as _ImmediateSetupAction;
+      expect(setupAction.applyProfileCount, 0);
+    },
+  );
+
+  test(
+    'reconcile falls back to resolved domain and prioritizes healthy host',
+    () async {
+      final profile = Profile.normal(label: 'Managed').copyWith(
+        source: ProfileSource.xboard,
+        ownerAccountId: _account.accountId,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+          profilesProvider.overrideWith(() => _TestProfiles([profile])),
+          setupActionProvider.overrideWith(() => _ImmediateSetupAction()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final resolver = XboardDomainResolver(
+        transport: _FakeDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://dead.example.com',
+                'weight': 100,
+                'enabled': true,
+              },
+              {
+                'url': 'https://healthy.example.com',
+                'weight': 60,
+                'enabled': true,
+              },
+              {
+                'url': 'https://backup.example.com',
+                'weight': 50,
+                'enabled': true,
+              },
+            ],
+          },
+          healthyHosts: {'healthy.example.com', 'backup.example.com'},
+        ),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      await resolver.resolve();
+
+      final requestedHosts = <String>[];
+      var acceptPrimaryHealthy = true;
+      final gatewayProvider = Provider<XboardManagedProfileGateway>((ref) {
+        return RiverpodXboardManagedProfileGateway(
+          ref,
+          domainResolver: resolver,
+          updateProfile: (candidate) async {
+            final uri = Uri.parse(candidate.url);
+            requestedHosts.add(uri.host);
+            if (uri.host == 'healthy.example.com' && acceptPrimaryHealthy) {
+              return candidate;
+            }
+            if (uri.host == 'backup.example.com') {
+              return candidate;
+            }
+            throw StateError('host_unreachable');
+          },
+          hasNodes: () => true,
+        );
+      });
+
+      await container
+          .read(gatewayProvider)
+          .reconcile(
+            Uri.parse('https://dead.example.com/s/short-token'),
+            _account,
+          );
+      expect(requestedHosts, ['healthy.example.com']);
+
+      requestedHosts.clear();
+      acceptPrimaryHealthy = false;
+      await container
+          .read(gatewayProvider)
+          .reconcile(
+            Uri.parse('${XboardConfig.baseUrl}/s/short-token'),
+            _account,
+          );
+      expect(requestedHosts, ['healthy.example.com', 'backup.example.com']);
+
+      requestedHosts.clear();
+      acceptPrimaryHealthy = true;
+      await container
+          .read(gatewayProvider)
+          .reconcile(
+            Uri.parse('https://other.example.com/s/short-token'),
+            _account,
+          );
+      expect(requestedHosts, ['other.example.com', 'healthy.example.com']);
+    },
+  );
 }
 
 const _account = XboardAccount(
@@ -373,4 +522,29 @@ class _NoopManagedProfileGateway implements XboardManagedProfileGateway {
 
   @override
   Future<void> stopAndRemove() async {}
+}
+
+class _MemoryDomainStore implements XboardDomainStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String value) async {
+    this.value = value;
+  }
+}
+
+class _FakeDomainTransport implements XboardDomainTransport {
+  _FakeDomainTransport({required this.config, required this.healthyHosts});
+
+  final Object? config;
+  final Set<String> healthyHosts;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) async => config;
+
+  @override
+  Future<bool> probe(Uri uri) async => healthyHosts.contains(uri.host);
 }

@@ -19,11 +19,13 @@ class XboardSessionCoordinator {
     required XboardManagedProfileGateway managedProfile,
     void Function(XboardSessionState state)? onChanged,
     Future<void> Function(Duration delay)? retryDelay,
+    void Function()? onCancelSync,
   }) : _api = api,
        _store = store,
        _managedProfile = managedProfile,
        _onChanged = onChanged,
-       _retryDelay = retryDelay ?? Future<void>.delayed;
+       _retryDelay = retryDelay ?? Future<void>.delayed,
+       _onCancelSync = onCancelSync;
 
   static const _managedProfileRetryDelays = [
     Duration(seconds: 1),
@@ -36,7 +38,9 @@ class XboardSessionCoordinator {
   final XboardManagedProfileGateway _managedProfile;
   final void Function(XboardSessionState state)? _onChanged;
   final Future<void> Function(Duration delay) _retryDelay;
+  final void Function()? _onCancelSync;
   Future<void> _pending = Future.value();
+  int _logoutEpoch = 0;
 
   XboardSessionState state = const XboardSessionState.loading();
 
@@ -93,22 +97,35 @@ class XboardSessionCoordinator {
   Future<bool> _syncManagedProfile({required int maxRetries}) async {
     final session = state.session;
     if (session == null) return false;
+    final epoch = _logoutEpoch;
     Object? lastError;
     for (var attempt = 0; attempt <= maxRetries; attempt++) {
+      if (epoch != _logoutEpoch) return false;
       try {
         await _managedProfile.prepare(session.account);
+        if (epoch != _logoutEpoch) return false;
         final subscription = await _api.managedSubscription(session.token);
+        if (epoch != _logoutEpoch) return false;
         await _managedProfile
             .reconcile(subscription, session.account)
-            .timeout(const Duration(seconds: 30));
+            .timeout(
+              const Duration(seconds: 30),
+              onTimeout: () {
+                _onCancelSync?.call();
+                throw TimeoutException('managed_profile_reconcile_timeout');
+              },
+            );
         _setState(XboardSessionState.authenticated(session));
         return true;
       } catch (error) {
         lastError = error;
+        if (epoch != _logoutEpoch) return false;
         if (attempt == maxRetries || !_isRetryableProfileError(error)) break;
         await _retryDelay(_managedProfileRetryDelays[attempt]);
+        if (epoch != _logoutEpoch) return false;
       }
     }
+    if (epoch != _logoutEpoch) return false;
     _setState(XboardSessionState.authenticated(session, error: lastError));
     return false;
   }
@@ -123,7 +140,11 @@ class XboardSessionCoordinator {
     }.contains(error.message);
   }
 
-  Future<void> logout() => _serialized(_logout);
+  Future<void> logout() {
+    _logoutEpoch++;
+    _onCancelSync?.call();
+    return _serialized(_logout);
+  }
 
   Future<void> _logout() async {
     Object? failure;

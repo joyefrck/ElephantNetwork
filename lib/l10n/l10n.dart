@@ -5708,6 +5708,206 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Loading system route configuration...`
+  String get loginRouteLoadingConfig {
+    return Intl.message(
+      'Loading system route configuration...',
+      name: 'loginRouteLoadingConfig',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Checking available sign-in domains...`
+  String get loginRouteProbing {
+    return Intl.message(
+      'Checking available sign-in domains...',
+      name: 'loginRouteProbing',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Sign-in domain: {host}`
+  String loginRouteSelected(Object host) {
+    return Intl.message(
+      'Sign-in domain: $host',
+      name: 'loginRouteSelected',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `Route check failed, using: {host}`
+  String loginRouteFallback(Object host) {
+    return Intl.message(
+      'Route check failed, using: $host',
+      name: 'loginRouteFallback',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `No internet connection, unable to detect domain`
+  String get loginRouteOffline {
+    return Intl.message(
+      'No internet connection, unable to detect domain',
+      name: 'loginRouteOffline',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Re-detect route`
+  String get loginRouteRefresh {
+    return Intl.message(
+      'Re-detect route',
+      name: 'loginRouteRefresh',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No network connection. Please check your Wi-Fi or mobile data and try again.`
+  String get loginErrorNoNetwork {
+    return Intl.message(
+      'No network connection. Please check your Wi-Fi or mobile data and try again.',
+      name: 'loginErrorNoNetwork',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `DNS lookup failed for {host}. Please check your DNS settings or refresh the route.`
+  String loginErrorDnsFailed(Object host) {
+    return Intl.message(
+      'DNS lookup failed for $host. Please check your DNS settings or refresh the route.',
+      name: 'loginErrorDnsFailed',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `Connection timed out ({host}). The route may be unreachable; try refreshing the route or switching networks.`
+  String loginErrorConnectionTimeout(Object host) {
+    return Intl.message(
+      'Connection timed out ($host). The route may be unreachable; try refreshing the route or switching networks.',
+      name: 'loginErrorConnectionTimeout',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `Server response timed out ({host}). The gateway or server is slow to respond; please try again later.`
+  String loginErrorResponseTimeout(Object host) {
+    return Intl.message(
+      'Server response timed out ($host). The gateway or server is slow to respond; please try again later.',
+      name: 'loginErrorResponseTimeout',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `Local proxy connection failed. Please disable other proxy apps or system proxy and try again.`
+  String get loginErrorLocalProxy {
+    return Intl.message(
+      'Local proxy connection failed. Please disable other proxy apps or system proxy and try again.',
+      name: 'loginErrorLocalProxy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connection refused by {host}. Please refresh the route or try again later.`
+  String loginErrorConnectionRefused(Object host) {
+    return Intl.message(
+      'Connection refused by $host. Please refresh the route or try again later.',
+      name: 'loginErrorConnectionRefused',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `Connection was reset or interrupted ({host}). It may be blocked by your network or firewall; try switching networks or refreshing the route.`
+  String loginErrorConnectionReset(Object host) {
+    return Intl.message(
+      'Connection was reset or interrupted ($host). It may be blocked by your network or firewall; try switching networks or refreshing the route.',
+      name: 'loginErrorConnectionReset',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `Secure connection (SSL/TLS) failed for {host}. Please verify your system clock or network environment.`
+  String loginErrorSslFailed(Object host) {
+    return Intl.message(
+      'Secure connection (SSL/TLS) failed for $host. Please verify your system clock or network environment.',
+      name: 'loginErrorSslFailed',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `Bad gateway (HTTP {statusCode}). The upstream server did not respond; please refresh the route or try again later.`
+  String loginErrorBadGateway(Object statusCode) {
+    return Intl.message(
+      'Bad gateway (HTTP $statusCode). The upstream server did not respond; please refresh the route or try again later.',
+      name: 'loginErrorBadGateway',
+      desc: '',
+      args: [statusCode],
+    );
+  }
+
+  /// `Service unavailable (HTTP {statusCode}). The server may be under maintenance; please try again later.`
+  String loginErrorGatewayUnavailable(Object statusCode) {
+    return Intl.message(
+      'Service unavailable (HTTP $statusCode). The server may be under maintenance; please try again later.',
+      name: 'loginErrorGatewayUnavailable',
+      desc: '',
+      args: [statusCode],
+    );
+  }
+
+  /// `Gateway timeout (HTTP {statusCode}). The upstream server took too long to respond; please try again later.`
+  String loginErrorGatewayTimeout(Object statusCode) {
+    return Intl.message(
+      'Gateway timeout (HTTP $statusCode). The upstream server took too long to respond; please try again later.',
+      name: 'loginErrorGatewayTimeout',
+      desc: '',
+      args: [statusCode],
+    );
+  }
+
+  /// `Gateway connection error (HTTP {statusCode}). Please refresh the route or try again later.`
+  String loginErrorGatewayError(Object statusCode) {
+    return Intl.message(
+      'Gateway connection error (HTTP $statusCode). Please refresh the route or try again later.',
+      name: 'loginErrorGatewayError',
+      desc: '',
+      args: [statusCode],
+    );
+  }
+
+  /// `Internal server error (HTTP {statusCode}). Please try again later.`
+  String loginErrorServerError(Object statusCode) {
+    return Intl.message(
+      'Internal server error (HTTP $statusCode). Please try again later.',
+      name: 'loginErrorServerError',
+      desc: '',
+      args: [statusCode],
+    );
+  }
+
+  /// `Too many sign-in attempts (HTTP 429). Please wait a moment and try again.`
+  String get loginErrorRateLimited {
+    return Intl.message(
+      'Too many sign-in attempts (HTTP 429). Please wait a moment and try again.',
+      name: 'loginErrorRateLimited',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

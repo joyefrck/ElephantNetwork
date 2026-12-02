@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -300,6 +301,188 @@ void main() {
         ),
       );
       expect(adapter.requestCount, 1);
+    });
+
+    test('classifies transport and gateway failures accurately', () async {
+      XboardDomainResolver resolver() => XboardDomainResolver(
+        transport: _FakeDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://primary.example.com',
+                'weight': 10,
+                'enabled': true,
+              },
+            ],
+          },
+          healthyHosts: {'primary.example.com'},
+        ),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+
+      Future<XboardApiException> captureDioError(
+        DioException Function(RequestOptions options) buildError, {
+        Future<bool?> Function()? hasNetworkConnection,
+      }) async {
+        final dio = Dio()
+          ..httpClientAdapter = _ResponseAdapter(
+            (options) => throw buildError(options),
+          );
+        final api = XboardApi(
+          transport: DioXboardTransport(
+            dio: dio,
+            domainResolver: resolver(),
+            hasNetworkConnection:
+                hasNetworkConnection ?? () async => true,
+          ),
+        );
+        try {
+          await api.account('token');
+          fail('Expected XboardApiException');
+        } on XboardApiException catch (error) {
+          return error;
+        }
+      }
+
+      Future<XboardApiException> captureStatusError(int statusCode) async {
+        final dio = Dio()
+          ..httpClientAdapter = _ResponseAdapter(
+            (_) => ResponseBody.fromString('{}', statusCode),
+          );
+        final api = XboardApi(
+          transport: DioXboardTransport(
+            dio: dio,
+            domainResolver: resolver(),
+            hasNetworkConnection: () async => true,
+          ),
+        );
+        try {
+          await api.account('token');
+          fail('Expected XboardApiException');
+        } on XboardApiException catch (error) {
+          return error;
+        }
+      }
+
+      final offlineError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: const SocketException('Connection failed'),
+        ),
+        hasNetworkConnection: () async => false,
+      );
+      expect(offlineError.failureKind, XboardApiFailureKind.noNetwork);
+
+      final unreachableError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: const SocketException('Network is unreachable'),
+        ),
+      );
+      expect(unreachableError.failureKind, XboardApiFailureKind.noNetwork);
+
+      final dnsError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: const SocketException(
+            'Failed host lookup: primary.example.com',
+          ),
+        ),
+      );
+      expect(dnsError.failureKind, XboardApiFailureKind.dnsLookupFailed);
+      expect(dnsError.host, 'primary.example.com');
+
+      final connectTimeoutError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionTimeout,
+        ),
+      );
+      expect(
+        connectTimeoutError.failureKind,
+        XboardApiFailureKind.connectionTimeout,
+      );
+
+      final responseTimeoutError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.receiveTimeout,
+        ),
+      );
+      expect(responseTimeoutError.message, 'connection_timeout');
+      expect(
+        responseTimeoutError.failureKind,
+        XboardApiFailureKind.responseTimeout,
+      );
+
+      final localProxyError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: SocketException(
+            'Connection refused',
+            address: InternetAddress.loopbackIPv4,
+            port: 7890,
+          ),
+        ),
+      );
+      expect(localProxyError.failureKind, XboardApiFailureKind.localProxyFailed);
+
+      final refusedError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: const SocketException('Connection refused'),
+        ),
+      );
+      expect(refusedError.failureKind, XboardApiFailureKind.connectionRefused);
+
+      final resetError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: const SocketException('Connection reset by peer'),
+        ),
+      );
+      expect(resetError.failureKind, XboardApiFailureKind.connectionReset);
+
+      final badCertError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.badCertificate,
+        ),
+      );
+      expect(badCertError.failureKind, XboardApiFailureKind.sslHandshakeFailed);
+
+      final handshakeError = await captureDioError(
+        (options) => DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: const HandshakeException('CERTIFICATE_VERIFY_FAILED'),
+        ),
+      );
+      expect(
+        handshakeError.failureKind,
+        XboardApiFailureKind.sslHandshakeFailed,
+      );
+
+      final statusExpectations = <int, XboardApiFailureKind>{
+        502: XboardApiFailureKind.gatewayBadGateway,
+        503: XboardApiFailureKind.gatewayUnavailable,
+        504: XboardApiFailureKind.gatewayTimeout,
+        522: XboardApiFailureKind.gatewayError,
+        500: XboardApiFailureKind.serverError,
+        429: XboardApiFailureKind.rateLimited,
+      };
+      for (final entry in statusExpectations.entries) {
+        final error = await captureStatusError(entry.key);
+        expect(error.statusCode, entry.key);
+        expect(error.failureKind, entry.value);
+      }
     });
   });
 
@@ -805,6 +988,60 @@ void main() {
         expect(secure.values, isEmpty);
       },
     );
+
+    test(
+      'logout cancels active sync and aborts remaining retry loops immediately',
+      () async {
+        final secure = _MemorySecureStore();
+        final store = XboardSessionStore(
+          secureStore: secure,
+          legacyStore: _MemoryLegacyStore(null),
+        );
+        await store.saveToken('stored-token');
+        final gateway = _BlockingManagedProfileGateway();
+        var cancelCalls = 0;
+        var retrySleeps = 0;
+        final coordinator = XboardSessionCoordinator(
+          api: XboardApi(
+            transport: _FakeTransport({
+              XboardConfig.userInfoPath: {
+                'data': {'email': 'owner@example.com'},
+              },
+              XboardConfig.subscribeInfoPath: {
+                'data': {
+                  'subscribe_url':
+                      'https://example.com/subscribe?token=profile-token',
+                },
+              },
+            }),
+          ),
+          store: store,
+          managedProfile: gateway,
+          retryDelay: (_) async {
+            retrySleeps++;
+          },
+          onCancelSync: () {
+            cancelCalls++;
+            if (!gateway.release.isCompleted) {
+              gateway.release.completeError(StateError('cancelled'));
+            }
+          },
+        );
+
+        expect(await coordinator.restore(), isTrue);
+        final sync = coordinator.syncManagedProfile(maxRetries: 3);
+        await gateway.started.future;
+
+        final logout = coordinator.logout();
+        expect(await sync, isFalse);
+        await logout;
+
+        expect(cancelCalls, 1);
+        expect(retrySleeps, 0);
+        expect(coordinator.state.status, XboardSessionStatus.unauthenticated);
+        expect(gateway.removed, isTrue);
+      },
+    );
   });
 
   group('XboardDomainResolver', () {
@@ -878,6 +1115,268 @@ void main() {
         'https://backup.example.com',
       );
       expect(store.value, 'https://backup.example.com');
+    });
+
+    test('emits loading, probing, and selected resolution phases', () async {
+      final resolver = XboardDomainResolver(
+        transport: _FakeDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://primary.example.com',
+                'weight': 10,
+                'enabled': true,
+              },
+            ],
+          },
+          healthyHosts: {'primary.example.com'},
+        ),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      final phases = <XboardDomainResolutionPhase>[];
+      resolver.stateListenable.addListener(() {
+        phases.add(resolver.state.phase);
+      });
+
+      final url = await resolver.resolve();
+
+      expect(url, 'https://primary.example.com');
+      expect(phases, [
+        XboardDomainResolutionPhase.loadingConfig,
+        XboardDomainResolutionPhase.probing,
+        XboardDomainResolutionPhase.selected,
+      ]);
+      expect(resolver.state.host, 'primary.example.com');
+      expect(resolver.state.latencyMs, isNotNull);
+    });
+
+    test('emits fallback and re-probes on next resolve', () async {
+      var healthy = false;
+      final resolver = XboardDomainResolver(
+        transport: _ToggleDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://primary.example.com',
+                'weight': 10,
+                'enabled': true,
+              },
+            ],
+          },
+          isHealthy: (_) => healthy,
+        ),
+        store: _MemoryDomainStore('https://cached.example.com'),
+        hasNetworkConnection: () async => true,
+        retryCooldown: Duration.zero,
+      );
+
+      expect(await resolver.resolve(), 'https://cached.example.com');
+      expect(resolver.state.phase, XboardDomainResolutionPhase.fallback);
+      expect(resolver.state.host, 'cached.example.com');
+
+      healthy = true;
+      expect(await resolver.resolve(), 'https://primary.example.com');
+      expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
+      expect(resolver.state.host, 'primary.example.com');
+    });
+
+    test('emits offline when connectivity is absent and recovers later', () async {
+      var connected = false;
+      final resolver = XboardDomainResolver(
+        transport: _FakeDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://primary.example.com',
+                'weight': 10,
+                'enabled': true,
+              },
+            ],
+          },
+          healthyHosts: {'primary.example.com'},
+        ),
+        store: _MemoryDomainStore('https://cached.example.com'),
+        hasNetworkConnection: () async => connected,
+        retryCooldown: Duration.zero,
+      );
+
+      expect(await resolver.resolve(), 'https://cached.example.com');
+      expect(resolver.state.phase, XboardDomainResolutionPhase.offline);
+
+      connected = true;
+      expect(await resolver.resolve(), 'https://primary.example.com');
+      expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
+    });
+
+    test(
+      'tracks unhealthy hosts and respects retryCooldown unless forced',
+      () async {
+        var configCalls = 0;
+        final resolver = XboardDomainResolver(
+          transport: _CountingDomainTransport(
+            onFetchConfig: () {
+              configCalls++;
+              return {
+                'domains': [
+                  {
+                    'url': 'https://dead.example.com',
+                    'weight': 100,
+                    'enabled': true,
+                  },
+                  {
+                    'url': 'https://alive.example.com',
+                    'weight': 50,
+                    'enabled': true,
+                  },
+                ],
+              };
+            },
+            healthyHosts: {'alive.example.com'},
+          ),
+          store: _MemoryDomainStore('https://alive.example.com'),
+          hasNetworkConnection: () async => true,
+          retryCooldown: const Duration(minutes: 5),
+        );
+
+        expect(await resolver.resolve(), 'https://alive.example.com');
+        expect(resolver.healthyBaseUrls, ['https://alive.example.com']);
+        expect(resolver.unhealthyHosts, {'dead.example.com'});
+
+        final fallbackResolver = XboardDomainResolver(
+          transport: _CountingDomainTransport(
+            onFetchConfig: () {
+              configCalls++;
+              return {
+                'domains': [
+                  {
+                    'url': 'https://dead.example.com',
+                    'weight': 10,
+                    'enabled': true,
+                  },
+                ],
+              };
+            },
+            healthyHosts: const {},
+          ),
+          store: _MemoryDomainStore('https://fallback.example.com'),
+          hasNetworkConnection: () async => true,
+          retryCooldown: const Duration(minutes: 5),
+        );
+        final beforeFallbackCalls = configCalls;
+        expect(
+          await fallbackResolver.resolve(),
+          'https://fallback.example.com',
+        );
+        final afterFirstFallback = configCalls - beforeFallbackCalls;
+        expect(afterFirstFallback, greaterThan(0));
+        expect(
+          await fallbackResolver.resolve(),
+          'https://fallback.example.com',
+        );
+        expect(configCalls - beforeFallbackCalls, afterFirstFallback);
+
+        expect(
+          await fallbackResolver.resolve(force: true),
+          'https://fallback.example.com',
+        );
+        expect(
+          configCalls - beforeFallbackCalls,
+          greaterThan(afterFirstFallback),
+        );
+      },
+    );
+
+    test(
+      'uses cached candidates and built-in seed domains when remote config fails',
+      () async {
+        final resolverWithSeeds = XboardDomainResolver(
+          transport: _FailingConfigDomainTransport(
+            healthyHosts: {'www.elephant223.com'},
+          ),
+          store: _MemoryDomainStore('https://dx.elphantroute.com'),
+          hasNetworkConnection: () async => true,
+        );
+
+        expect(
+          await resolverWithSeeds.resolve(),
+          'https://www.elephant223.com',
+        );
+        expect(
+          resolverWithSeeds.state.phase,
+          XboardDomainResolutionPhase.selected,
+        );
+
+        final cachedStore = _MemoryCandidatesDomainStore();
+        var failConfig = false;
+        final cachedResolver = XboardDomainResolver(
+          transport: _UriAwareDomainTransport(
+            onFetchConfig: (_) async {
+              if (failConfig) throw StateError('config_timeout');
+              return {
+                'domains': [
+                  {
+                    'url': 'https://custom-a.example.com',
+                    'weight': 90,
+                    'enabled': true,
+                  },
+                  {
+                    'url': 'https://custom-b.example.com',
+                    'weight': 50,
+                    'enabled': true,
+                  },
+                ],
+              };
+            },
+            healthyHosts: {'custom-b.example.com'},
+          ),
+          store: cachedStore,
+          hasNetworkConnection: () async => true,
+        );
+
+        expect(
+          await cachedResolver.resolve(),
+          'https://custom-b.example.com',
+        );
+        expect(cachedStore.candidates, hasLength(2));
+
+        failConfig = true;
+        expect(
+          await cachedResolver.resolve(force: true),
+          'https://custom-b.example.com',
+        );
+        expect(
+          cachedResolver.state.phase,
+          XboardDomainResolutionPhase.selected,
+        );
+      },
+    );
+
+    test('races primary and fallback config endpoints', () async {
+      final resolver = XboardDomainResolver(
+        transport: _UriAwareDomainTransport(
+          onFetchConfig: (uri) async {
+            if (uri.host == 'www.elephant-ipcheck.com') {
+              throw StateError('primary_config_failed');
+            }
+            return {
+              'domains': [
+                {
+                  'url': 'https://raced.example.com',
+                  'weight': 80,
+                  'enabled': true,
+                },
+              ],
+            };
+          },
+          healthyHosts: {'raced.example.com'},
+        ),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+
+      expect(await resolver.resolve(), 'https://raced.example.com');
+      expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
     });
   });
 }
@@ -1076,6 +1575,87 @@ class _FakeDomainTransport implements XboardDomainTransport {
   Future<bool> probe(Uri uri) async {
     probed.add(uri);
     return healthyHosts.contains(uri.host);
+  }
+}
+
+class _ToggleDomainTransport implements XboardDomainTransport {
+  _ToggleDomainTransport({required this.config, required this.isHealthy});
+
+  final Object? config;
+  final bool Function(Uri uri) isHealthy;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) async => config;
+
+  @override
+  Future<bool> probe(Uri uri) async => isHealthy(uri);
+}
+
+class _CountingDomainTransport implements XboardDomainTransport {
+  _CountingDomainTransport({
+    required this.onFetchConfig,
+    required this.healthyHosts,
+  });
+
+  final Object? Function() onFetchConfig;
+  final Set<String> healthyHosts;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) async => onFetchConfig();
+
+  @override
+  Future<bool> probe(Uri uri) async => healthyHosts.contains(uri.host);
+}
+
+class _FailingConfigDomainTransport implements XboardDomainTransport {
+  _FailingConfigDomainTransport({required this.healthyHosts});
+
+  final Set<String> healthyHosts;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) async {
+    throw StateError('config_unavailable');
+  }
+
+  @override
+  Future<bool> probe(Uri uri) async => healthyHosts.contains(uri.host);
+}
+
+class _UriAwareDomainTransport implements XboardDomainTransport {
+  _UriAwareDomainTransport({
+    required this.onFetchConfig,
+    required this.healthyHosts,
+  });
+
+  final Future<Object?> Function(Uri uri) onFetchConfig;
+  final Set<String> healthyHosts;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) => onFetchConfig(uri);
+
+  @override
+  Future<bool> probe(Uri uri) async => healthyHosts.contains(uri.host);
+}
+
+class _MemoryCandidatesDomainStore
+    implements XboardDomainStore, XboardDomainCandidatesStore {
+  String? value;
+  List<XboardDomainCandidate> candidates = const [];
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String value) async {
+    this.value = value;
+  }
+
+  @override
+  Future<List<XboardDomainCandidate>> readCandidates() async => candidates;
+
+  @override
+  Future<void> writeCandidates(List<XboardDomainCandidate> candidates) async {
+    this.candidates = List<XboardDomainCandidate>.of(candidates);
   }
 }
 

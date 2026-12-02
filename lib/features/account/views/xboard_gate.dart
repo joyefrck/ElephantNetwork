@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/features/account/account.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -113,8 +115,9 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
   Widget build(BuildContext context) {
     final l10n = context.appLocalizations;
     final state = ref.watch(xboardSessionControllerProvider);
+    final domainResolver = ref.watch(accountDomainResolverProvider);
     final busy = state.status == XboardSessionStatus.authenticating;
-    final errorText = _errorText(context, state.error);
+    final errorText = _errorText(context, state.error, domainResolver);
     return XboardEntryShell(
       child: SafeArea(
         child: Center(
@@ -167,7 +170,12 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
                             fontSize: 14,
                           ),
                         ),
-                        const SizedBox(height: 30),
+                        const SizedBox(height: 14),
+                        _XboardLoginRouteBanner(
+                          resolver: domainResolver,
+                          busy: busy,
+                        ),
+                        const SizedBox(height: 22),
                         TextFormField(
                           controller: _emailController,
                           enabled: !busy,
@@ -263,20 +271,355 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
     );
   }
 
-  String? _errorText(BuildContext context, Object? error) {
+  String? _errorText(
+    BuildContext context,
+    Object? error,
+    XboardDomainResolver resolver,
+  ) {
     if (error == null) return null;
     final l10n = context.appLocalizations;
-    if (error is XboardApiException &&
-        const {400, 401, 403}.contains(error.statusCode)) {
+    if (error is! XboardApiException) {
+      return l10n.serviceUnavailable;
+    }
+    final statusCode = error.statusCode;
+    if (const {400, 401, 403}.contains(statusCode)) {
       return l10n.invalidCredentials;
     }
-    if (error is XboardApiException &&
-        const {
-          'connection_timeout',
-          'network_unavailable',
-        }.contains(error.message)) {
+    final errorHost = error.host?.trim();
+    final resolvedHost =
+        resolver.state.host ??
+        Uri.tryParse(resolver.current)?.host ??
+        XboardConfig.baseUrl;
+    final hostLabel = errorHost != null && errorHost.isNotEmpty
+        ? errorHost
+        : resolvedHost;
+    final failureKind = error.failureKind;
+    if (failureKind != null) {
+      return switch (failureKind) {
+        XboardApiFailureKind.noNetwork => l10n.loginErrorNoNetwork,
+        XboardApiFailureKind.dnsLookupFailed =>
+          l10n.loginErrorDnsFailed(hostLabel),
+        XboardApiFailureKind.connectionTimeout =>
+          l10n.loginErrorConnectionTimeout(hostLabel),
+        XboardApiFailureKind.responseTimeout =>
+          l10n.loginErrorResponseTimeout(hostLabel),
+        XboardApiFailureKind.localProxyFailed => l10n.loginErrorLocalProxy,
+        XboardApiFailureKind.connectionRefused =>
+          l10n.loginErrorConnectionRefused(hostLabel),
+        XboardApiFailureKind.connectionReset =>
+          l10n.loginErrorConnectionReset(hostLabel),
+        XboardApiFailureKind.sslHandshakeFailed =>
+          l10n.loginErrorSslFailed(hostLabel),
+        XboardApiFailureKind.gatewayBadGateway =>
+          l10n.loginErrorBadGateway(statusCode ?? 502),
+        XboardApiFailureKind.gatewayUnavailable =>
+          l10n.loginErrorGatewayUnavailable(statusCode ?? 503),
+        XboardApiFailureKind.gatewayTimeout =>
+          l10n.loginErrorGatewayTimeout(statusCode ?? 504),
+        XboardApiFailureKind.gatewayError =>
+          l10n.loginErrorGatewayError(statusCode ?? 520),
+        XboardApiFailureKind.serverError =>
+          l10n.loginErrorServerError(statusCode ?? 500),
+        XboardApiFailureKind.rateLimited => l10n.loginErrorRateLimited,
+        XboardApiFailureKind.networkUnavailable => l10n.networkException,
+        XboardApiFailureKind.requestFailed => l10n.serviceUnavailable,
+      };
+    }
+    if (statusCode == 429) return l10n.loginErrorRateLimited;
+    if (statusCode == 502) return l10n.loginErrorBadGateway(statusCode!);
+    if (statusCode == 503) {
+      return l10n.loginErrorGatewayUnavailable(statusCode!);
+    }
+    if (statusCode == 504) return l10n.loginErrorGatewayTimeout(statusCode!);
+    if (statusCode != null && statusCode >= 520 && statusCode <= 526) {
+      return l10n.loginErrorGatewayError(statusCode);
+    }
+    if (statusCode != null && statusCode >= 500) {
+      return l10n.loginErrorServerError(statusCode);
+    }
+    if (const {'connection_timeout', 'network_unavailable'}
+        .contains(error.message)) {
       return l10n.networkException;
     }
     return l10n.serviceUnavailable;
+  }
+}
+
+class _XboardLoginRouteBanner extends StatefulWidget {
+  const _XboardLoginRouteBanner({required this.resolver, required this.busy});
+
+  final XboardDomainResolver resolver;
+  final bool busy;
+
+  @override
+  State<_XboardLoginRouteBanner> createState() =>
+      _XboardLoginRouteBannerState();
+}
+
+class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
+    with SingleTickerProviderStateMixin {
+  static const _stepDuration = Duration(milliseconds: 650);
+
+  late final AnimationController _pulseController;
+  Timer? _pacingTimer;
+  int _displayStage = 2;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    widget.resolver.stateListenable.addListener(_onResolverChanged);
+    _syncInitialState(triggerIdleResolve: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _XboardLoginRouteBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.resolver != oldWidget.resolver) {
+      oldWidget.resolver.stateListenable.removeListener(_onResolverChanged);
+      widget.resolver.stateListenable.addListener(_onResolverChanged);
+      _pacingTimer?.cancel();
+      _syncInitialState(triggerIdleResolve: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pacingTimer?.cancel();
+    widget.resolver.stateListenable.removeListener(_onResolverChanged);
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  void _syncInitialState({required bool triggerIdleResolve}) {
+    final phase = widget.resolver.state.phase;
+    if (phase == XboardDomainResolutionPhase.idle) {
+      _startPacing();
+      if (triggerIdleResolve) {
+        unawaited(widget.resolver.resolve());
+      }
+      return;
+    }
+    if (widget.resolver.state.isResolving) {
+      _startPacing();
+      return;
+    }
+    _displayStage = 2;
+    _pulseController.stop();
+  }
+
+  void _startPacing() {
+    _pacingTimer?.cancel();
+    _displayStage = 0;
+    if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    }
+    _pacingTimer = Timer(_stepDuration, () {
+      if (!mounted) return;
+      setState(() {
+        _displayStage = 1;
+      });
+      _pacingTimer = Timer(_stepDuration, () {
+        if (!mounted) return;
+        setState(() {
+          _displayStage = 2;
+          if (!widget.resolver.state.isResolving) {
+            _pulseController.stop();
+          }
+        });
+      });
+    });
+  }
+
+  void _onResolverChanged() {
+    if (!mounted) return;
+    final resolving = widget.resolver.state.isResolving;
+    if (resolving) {
+      if (_displayStage == 2) {
+        setState(() {
+          _startPacing();
+        });
+      } else {
+        setState(() {});
+      }
+      return;
+    }
+    if (_displayStage >= 2) {
+      setState(() {
+        _pulseController.stop();
+      });
+    }
+  }
+
+  void _refreshRoute() {
+    setState(() {
+      _startPacing();
+    });
+    unawaited(widget.resolver.resolve(force: true));
+  }
+
+  bool get _isDisplayingLoading =>
+      _displayStage < 2 || widget.resolver.state.isResolving;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    final state = widget.resolver.state;
+    final Color backgroundColor;
+    final Color borderColor;
+    final Color dotColor;
+    final Color textColor;
+    final String label;
+    final ValueKey<String> textKey;
+
+    if (_displayStage == 0) {
+      backgroundColor = const Color(0xFFF3F7F5);
+      borderColor = const Color(0xFFDCE7E1);
+      dotColor = const Color(0xFF22B573);
+      textColor = context.colorScheme.onSurfaceVariant;
+      label = l10n.loginRouteLoadingConfig;
+      textKey = const ValueKey('route-loading-config');
+    } else if (_displayStage == 1 || state.isResolving) {
+      backgroundColor = const Color(0xFFF3F7F5);
+      borderColor = const Color(0xFFDCE7E1);
+      dotColor = const Color(0xFF22B573);
+      textColor = context.colorScheme.onSurfaceVariant;
+      label = l10n.loginRouteProbing;
+      textKey = const ValueKey('route-probing');
+    } else {
+      final host =
+          state.host ??
+          Uri.tryParse(widget.resolver.current)?.host ??
+          XboardConfig.baseUrl;
+      switch (state.phase) {
+        case XboardDomainResolutionPhase.selected:
+          backgroundColor = const Color(0xFFEEF9F3);
+          borderColor = const Color(0xFFC8EBD7);
+          dotColor = const Color(0xFF22B573);
+          textColor = const Color(0xFF195F3F);
+          label = l10n.loginRouteSelected(host);
+          textKey = ValueKey('route-selected-$host');
+        case XboardDomainResolutionPhase.fallback:
+          backgroundColor = const Color(0xFFFFF8EB);
+          borderColor = const Color(0xFFF3DFAF);
+          dotColor = const Color(0xFFD97706);
+          textColor = const Color(0xFF8A4B08);
+          label = l10n.loginRouteFallback(host);
+          textKey = ValueKey('route-fallback-$host');
+        case XboardDomainResolutionPhase.offline:
+          backgroundColor = const Color(0xFFFEF2F2);
+          borderColor = const Color(0xFFFECACA);
+          dotColor = context.colorScheme.error;
+          textColor = context.colorScheme.error;
+          label = l10n.loginRouteOffline;
+          textKey = const ValueKey('route-offline');
+        case XboardDomainResolutionPhase.idle:
+        case XboardDomainResolutionPhase.loadingConfig:
+        case XboardDomainResolutionPhase.probing:
+          backgroundColor = const Color(0xFFF3F7F5);
+          borderColor = const Color(0xFFDCE7E1);
+          dotColor = const Color(0xFF22B573);
+          textColor = context.colorScheme.onSurfaceVariant;
+          label = l10n.loginRouteProbing;
+          textKey = const ValueKey('route-probing');
+      }
+    }
+
+    return AnimatedContainer(
+      key: const Key('xboard-login-route-banner'),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeInOut,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          _buildIndicator(dotColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 420),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.18),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+              child: Align(
+                key: textKey,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: textColor,
+                    fontSize: 12,
+                    height: 1.35,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            key: const Key('xboard-login-route-refresh'),
+            tooltip: l10n.loginRouteRefresh,
+            iconSize: 16,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+            visualDensity: VisualDensity.compact,
+            onPressed: _isDisplayingLoading || widget.busy
+                ? null
+                : _refreshRoute,
+            icon: Icon(
+              Icons.refresh_rounded,
+              color: _isDisplayingLoading || widget.busy
+                  ? textColor.withValues(alpha: 0.4)
+                  : textColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIndicator(Color color) {
+    final dot = Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+    if (!_isDisplayingLoading) {
+      return dot;
+    }
+    return AnimatedBuilder(
+      animation: _pulseController,
+      builder: (context, child) {
+        final t = Curves.easeInOut.transform(_pulseController.value);
+        final opacity = 0.35 + (0.65 * t);
+        final scale = 0.85 + (0.3 * t);
+        return Opacity(
+          opacity: opacity,
+          child: Transform.scale(scale: scale, child: child),
+        );
+      },
+      child: dot,
+    );
   }
 }

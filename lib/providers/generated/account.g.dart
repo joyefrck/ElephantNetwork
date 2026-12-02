@@ -9,6 +9,54 @@ part of '../account.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 
+@ProviderFor(accountDomainResolver)
+final accountDomainResolverProvider = AccountDomainResolverProvider._();
+
+final class AccountDomainResolverProvider
+    extends
+        $FunctionalProvider<
+          XboardDomainResolver,
+          XboardDomainResolver,
+          XboardDomainResolver
+        >
+    with $Provider<XboardDomainResolver> {
+  AccountDomainResolverProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'accountDomainResolverProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$accountDomainResolverHash();
+
+  @$internal
+  @override
+  $ProviderElement<XboardDomainResolver> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  XboardDomainResolver create(Ref ref) {
+    return accountDomainResolver(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(XboardDomainResolver value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<XboardDomainResolver>(value),
+    );
+  }
+}
+
+String _$accountDomainResolverHash() =>
+    r'2f0f9affc6e036d562de738c2361695c62acc9e4';
+
 @ProviderFor(xboardApi)
 final xboardApiProvider = XboardApiProvider._();
 
@@ -48,7 +96,7 @@ final class XboardApiProvider
   }
 }
 
-String _$xboardApiHash() => r'eea8f72085ebbba67a7982115013aee50cb7b8e5';
+String _$xboardApiHash() => r'11659b114680b4c0348cfa6c31585fac8bc94d13';
 
 @ProviderFor(xboardSessionStore)
 final xboardSessionStoreProvider = XboardSessionStoreProvider._();

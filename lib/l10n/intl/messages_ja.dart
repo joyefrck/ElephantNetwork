@@ -59,25 +59,60 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m18(appName) =>
       "1. Open System Settings > Privacy & Security\n2. Choose Location Services\n3. Find and check ${appName} in the right list\n\nAfter completing the setup, return to the app and use it normally. Thank you for your cooperation.";
 
-  static String m19(count) => "${count}分前";
+  static String m19(statusCode) =>
+      "ゲートウェイエラー（HTTP ${statusCode}）。しばらくしてから再試行するか回線を再検出してください";
 
-  static String m20(count) => "${count}ヶ月前";
+  static String m20(host) => "接続が拒否されました（${host}）。回線を再検出するか後ほど再試行してください";
 
-  static String m21(label) => "まだ${label}はありません";
+  static String m21(host) =>
+      "接続が中断またはリセットされました（${host}）。ネットワーク制限の可能性があります。回線を再検出するかネットワークを切り替えてください";
 
-  static String m22(label) => "${label}は数字でなければなりません";
+  static String m22(host) =>
+      "サーバー接続がタイムアウトしました（${host}）。回線を再検出するかネットワークを切り替えてください";
 
-  static String m23(label) => "${label} は 1024 から 49151 の間でなければなりません";
+  static String m23(host) =>
+      "DNS 名前解決に失敗しました（${host}）。DNS 設定を確認するか回線を再検出してください";
 
-  static String m24(count) => "${count} 秒";
+  static String m24(statusCode) =>
+      "ゲートウェイ接続エラー（HTTP ${statusCode}）。回線を再検出するか後ほど再試行してください";
 
-  static String m25(count) => "${count} 項目が選択されています";
+  static String m25(statusCode) =>
+      "ゲートウェイタイムアウト（HTTP ${statusCode}）。応答に時間がかかっています";
 
-  static String m26(label) => "${label}はURLである必要があります";
+  static String m26(statusCode) =>
+      "サービス一時利用不可（HTTP ${statusCode}）。メンテナンス中の可能性があります";
 
-  static String m27(version, build) => "v${version}（ビルド ${build}）";
+  static String m27(host) => "サーバー応答がタイムアウトしました（${host}）。しばらくしてから再試行してください";
 
-  static String m28(count) => "${count}年前";
+  static String m28(statusCode) =>
+      "サーバー内部エラー（HTTP ${statusCode}）。しばらくしてから再試行してください";
+
+  static String m29(host) =>
+      "安全接続（SSL/TLS）の検証に失敗しました（${host}）。端末の時刻やネットワーク環境を確認してください";
+
+  static String m30(host) => "回線確認に失敗、現在のドメイン：${host}";
+
+  static String m31(host) => "ログインドメイン：${host}";
+
+  static String m32(count) => "${count}分前";
+
+  static String m33(count) => "${count}ヶ月前";
+
+  static String m34(label) => "まだ${label}はありません";
+
+  static String m35(label) => "${label}は数字でなければなりません";
+
+  static String m36(label) => "${label} は 1024 から 49151 の間でなければなりません";
+
+  static String m37(count) => "${count} 秒";
+
+  static String m38(count) => "${count} 項目が選択されています";
+
+  static String m39(label) => "${label}はURLである必要があります";
+
+  static String m40(version, build) => "v${version}（ビルド ${build}）";
+
+  static String m41(count) => "${count}年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -531,6 +566,38 @@ class MessageLookup extends MessageLookupByLibrary {
     "logLevel": MessageLookupByLibrary.simpleMessage("ログレベル"),
     "logcat": MessageLookupByLibrary.simpleMessage("ログキャット"),
     "logcatDesc": MessageLookupByLibrary.simpleMessage("無効化するとログエントリを非表示"),
+    "loginErrorBadGateway": m19,
+    "loginErrorConnectionRefused": m20,
+    "loginErrorConnectionReset": m21,
+    "loginErrorConnectionTimeout": m22,
+    "loginErrorDnsFailed": m23,
+    "loginErrorGatewayError": m24,
+    "loginErrorGatewayTimeout": m25,
+    "loginErrorGatewayUnavailable": m26,
+    "loginErrorLocalProxy": MessageLookupByLibrary.simpleMessage(
+      "ローカルプロキシへの接続に失敗しました。他のプロキシやシステムプロキシをオフにして再試行してください",
+    ),
+    "loginErrorNoNetwork": MessageLookupByLibrary.simpleMessage(
+      "ネットワークに接続されていません。Wi-Fi またはモバイル通信を確認してください",
+    ),
+    "loginErrorRateLimited": MessageLookupByLibrary.simpleMessage(
+      "リクエストが多すぎます（HTTP 429）。しばらく待ってから再試行してください",
+    ),
+    "loginErrorResponseTimeout": m27,
+    "loginErrorServerError": m28,
+    "loginErrorSslFailed": m29,
+    "loginRouteFallback": m30,
+    "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
+      "システム回線設定を読み込み中...",
+    ),
+    "loginRouteOffline": MessageLookupByLibrary.simpleMessage(
+      "インターネット未接続のためドメインを検出できません",
+    ),
+    "loginRouteProbing": MessageLookupByLibrary.simpleMessage(
+      "利用可能なログインドメインを確認中...",
+    ),
+    "loginRouteRefresh": MessageLookupByLibrary.simpleMessage("回線を再検出"),
+    "loginRouteSelected": m31,
     "logs": MessageLookupByLibrary.simpleMessage("ログ"),
     "logsDesc": MessageLookupByLibrary.simpleMessage("実行ログ"),
     "logsTest": MessageLookupByLibrary.simpleMessage("ログテスト"),
@@ -550,10 +617,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "minimizeOnExitDesc": MessageLookupByLibrary.simpleMessage(
       "システムの終了イベントを変更",
     ),
-    "minutesAgo": m19,
+    "minutesAgo": m32,
     "mixedPort": MessageLookupByLibrary.simpleMessage("混合ポート"),
     "mode": MessageLookupByLibrary.simpleMessage("モード"),
-    "monthsAgo": m20,
+    "monthsAgo": m33,
     "more": MessageLookupByLibrary.simpleMessage("詳細"),
     "name": MessageLookupByLibrary.simpleMessage("名前"),
     "nameserver": MessageLookupByLibrary.simpleMessage("ネームサーバー"),
@@ -592,8 +659,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "nullProfileDesc": MessageLookupByLibrary.simpleMessage(
       "プロファイルがありません。追加してください",
     ),
-    "nullTip": m21,
-    "numberTip": m22,
+    "nullTip": m34,
+    "numberTip": m35,
     "onDemand": MessageLookupByLibrary.simpleMessage("On Demand"),
     "onDemandDesc": MessageLookupByLibrary.simpleMessage(
       "Configure the program running state for specific scenarios",
@@ -640,7 +707,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "port": MessageLookupByLibrary.simpleMessage("ポート"),
     "portConflictTip": MessageLookupByLibrary.simpleMessage("別のポートを入力してください"),
-    "portTip": m23,
+    "portTip": m36,
     "preferH3Desc": MessageLookupByLibrary.simpleMessage("DOHのHTTP/3を優先使用"),
     "prerequisites": MessageLookupByLibrary.simpleMessage("Prerequisites"),
     "pressKeyboard": MessageLookupByLibrary.simpleMessage("キーボードを押してください"),
@@ -898,7 +965,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("検索"),
     "seconds": MessageLookupByLibrary.simpleMessage("秒"),
-    "secondsCount": m24,
+    "secondsCount": m37,
     "selectAll": MessageLookupByLibrary.simpleMessage("すべて選択"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("プロキシを選択"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage(
@@ -911,7 +978,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "selectSubRule": MessageLookupByLibrary.simpleMessage("サブルールを選択してください"),
     "selected": MessageLookupByLibrary.simpleMessage("選択済み"),
-    "selectedCountTitle": m25,
+    "selectedCountTitle": m38,
     "serviceAvailability": MessageLookupByLibrary.simpleMessage("サービス利用可否"),
     "serviceUnavailable": MessageLookupByLibrary.simpleMessage(
       "Elephant Network に接続できません",
@@ -1065,14 +1132,14 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("アップロード"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
     "urlDesc": MessageLookupByLibrary.simpleMessage("URL経由でプロファイルを取得"),
-    "urlTip": m26,
+    "urlTip": m39,
     "useAnotherAccount": MessageLookupByLibrary.simpleMessage("別のアカウントを使用"),
     "useHosts": MessageLookupByLibrary.simpleMessage("ホストを使用"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("システムホストを使用"),
     "used": MessageLookupByLibrary.simpleMessage("使用済み"),
     "userAgent": MessageLookupByLibrary.simpleMessage("ユーザーエージェント"),
     "value": MessageLookupByLibrary.simpleMessage("値"),
-    "versionWithBuild": m27,
+    "versionWithBuild": m40,
     "view": MessageLookupByLibrary.simpleMessage("表示"),
     "vpnConfigChangeDetected": MessageLookupByLibrary.simpleMessage(
       "VPN設定の変更が検出されました",
@@ -1086,7 +1153,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "内蔵ブラウザを利用できないため、システムブラウザで開きました。",
     ),
     "whitelistMode": MessageLookupByLibrary.simpleMessage("ホワイトリストモード"),
-    "yearsAgo": m28,
+    "yearsAgo": m41,
     "zh_CN": MessageLookupByLibrary.simpleMessage("簡体字中国語"),
   };
 }

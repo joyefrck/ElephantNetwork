@@ -44,6 +44,10 @@ class _ManagedSubscriptionUpdateViewState
       }
     }
     if (!succeeded && mounted) {
+      if (widget.sync == null &&
+          !ref.read(xboardSessionControllerProvider).isAuthenticated) {
+        return;
+      }
       context.showNotifier(
         context.appLocalizations.managedSubscriptionUnavailable,
       );
