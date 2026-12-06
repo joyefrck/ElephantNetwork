@@ -349,7 +349,17 @@ jobs:
             if ($ping.Headers['x-elephant-network-helper-protocol'] -ne '7') { throw 'Unexpected helper protocol' }
             if ($ping.Content.Trim() -ne $helperPath) { throw 'Helper belongs to another installation' }
             & .github/scripts/verify_windows_runtime.ps1 -InstallDirectory $installDir -Receipt (Join-Path $PWD 'dist/windows-runtime-acceptance.json')
-            Write-Output "Verified Windows $versionLine, isolated storage identity, helper service and core hash"
+            $prepareSource = Get-Content 'lib/features/update/platform_update_installer.dart' -Raw
+            $prepareMatch = [regex]::Match($prepareSource, "(?s)windowsPrepareScript = r'''\r?\n(.*?)\r?\n''';")
+            if (-not $prepareMatch.Success) { throw 'Missing windowsPrepareScript in PlatformUpdateInstaller' }
+            $env:ELEPHANT_CURRENT_EXE = $appPath
+            $env:ELEPHANT_UPDATE_EXE = $installers[0].FullName
+            $env:ELEPHANT_UPDATE_VERSION = $versionParts[0]
+            $env:ELEPHANT_UPDATE_BUILD = "$expectedBuild"
+            $env:ELEPHANT_UPDATE_ARCH = if ('${{ matrix.arch }}' -eq 'arm64') { 'arm64' } else { 'x64' }
+            & powershell.exe -NoProfile -NonInteractive -Command $prepareMatch.Groups[1].Value
+            if ($LASTEXITCODE -ne 0) { throw "Windows in-app update prepare verification failed: $LASTEXITCODE" }
+            Write-Output "Verified Windows $versionLine, isolated storage identity, helper service, in-app update prepare and core hash"
           } catch {
             Invoke-RestMethod -Uri 'http://127.0.0.1:47891/logs' -ErrorAction Continue | ConvertTo-Json -Depth 30
             throw

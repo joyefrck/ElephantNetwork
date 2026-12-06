@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:fl_clash/features/update/platform_update_installer.dart';
 import 'package:fl_clash/features/update/update_controller.dart';
 import 'package:fl_clash/features/update/update_download.dart';
 import 'package:fl_clash/features/update/update_installer.dart';
@@ -319,6 +320,25 @@ void main() {
       expect(updated.value.release, isNull);
       expect(await store.recover(), isNull);
       expect(await account.readAsString(), 'retained');
+    },
+  );
+
+  test(
+    'Windows in-app update scripts trim PE metadata and elevate via RunAs',
+    () {
+      const prepare = PlatformUpdateInstaller.windowsPrepareScript;
+      expect(prepare, contains(r'$productName = "$($info.ProductName)".Trim()'));
+      expect(
+        prepare,
+        contains(r'$fileDescription = "$($info.FileDescription)".Trim()'),
+      );
+      expect(prepare, contains('WOW6432Node'));
+      expect(prepare, contains('Inno Setup: App Path'));
+
+      const install = PlatformUpdateInstaller.windowsInstallScript;
+      expect(install, contains('-Verb RunAs'));
+      expect(install, contains(r'''('/DIR="' + $installDir + '"')'''));
+      expect(install, contains('NativeErrorCode -eq 1223'));
     },
   );
 }
