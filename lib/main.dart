@@ -27,6 +27,9 @@ Future<void> main() async {
       ),
     );
   } catch (e, s) {
+    if (system.isDesktop) {
+      await window?.showInitError();
+    }
     runApp(
       MaterialApp(
         home: InitErrorScreen(error: e, stack: s),

@@ -1,10 +1,59 @@
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/config.dart';
 import 'package:flutter/material.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
+
+void registerWindowsProtocols(void Function(String scheme) register) {
+  for (final scheme in const ['clash', 'clashmeta', 'flclash']) {
+    try {
+      register(scheme);
+    } catch (error) {
+      commonPrint.log(
+        'Failed to register protocol $scheme: $error',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+}
+
+bool isWindowPositionWithinDisplays(
+  WindowProps props,
+  Iterable<Rect?> displayBounds,
+) {
+  final left = props.left ?? 0;
+  final top = props.top ?? 0;
+  final right = left + props.width;
+  final bottom = top + props.height;
+  return displayBounds.any((bounds) {
+    if (bounds == null) return false;
+    return bounds.contains(Offset(left, top)) ||
+        bounds.contains(Offset(right, bottom));
+  });
+}
+
+Future<void> revealDesktopInitErrorWindow({
+  required Future<void> Function() ensureInitialized,
+  required Future<void> Function() allowClose,
+  required Future<void> Function() show,
+  required Future<void> Function() focus,
+  required Future<void> Function() showInTaskbar,
+}) async {
+  for (final step in [
+    ensureInitialized,
+    allowClose,
+    show,
+    focus,
+    showInTaskbar,
+  ]) {
+    try {
+      await step();
+    } catch (_) {}
+  }
+}
 
 class Window {
   static Window? _instance;
@@ -18,9 +67,7 @@ class Window {
 
   Future<void> init(int version, WindowProps props) async {
     if (system.isWindows) {
-      protocol.register('clash');
-      protocol.register('clashmeta');
-      protocol.register('flclash');
+      registerWindowsProtocols(protocol.register);
     }
     await windowManager.ensureInitialized();
     final WindowOptions windowOptions = WindowOptions(
@@ -41,25 +88,33 @@ class Window {
     if (!system.isMacOS) {
       final left = props.left ?? 0;
       final top = props.top ?? 0;
-      final right = left + props.width;
-      final bottom = top + props.height;
       if (left == 0 && top == 0) {
         await windowManager.setAlignment(Alignment.center);
-      } else {
+        return;
+      }
+      try {
         final displays = await screenRetriever.getAllDisplays();
-        final isPositionValid = displays.any((display) {
-          final displayBounds = Rect.fromLTWH(
-            display.visiblePosition!.dx,
-            display.visiblePosition!.dy,
+        final displayBounds = displays.map((display) {
+          final visiblePosition = display.visiblePosition;
+          if (visiblePosition == null) return null;
+          return Rect.fromLTWH(
+            visiblePosition.dx,
+            visiblePosition.dy,
             display.size.width,
             display.size.height,
           );
-          return displayBounds.contains(Offset(left, top)) ||
-              displayBounds.contains(Offset(right, bottom));
         });
-        if (isPositionValid) {
+        if (isWindowPositionWithinDisplays(props, displayBounds)) {
           await windowManager.setPosition(Offset(left, top));
+        } else {
+          await windowManager.setAlignment(Alignment.center);
         }
+      } catch (error) {
+        commonPrint.log(
+          'Failed to restore window position: $error',
+          logLevel: LogLevel.warning,
+        );
+        await windowManager.setAlignment(Alignment.center);
       }
     }
   }
@@ -69,6 +124,16 @@ class Window {
     await windowManager.show();
     await windowManager.focus();
     await windowManager.setSkipTaskbar(false);
+  }
+
+  Future<void> showInitError() async {
+    await revealDesktopInitErrorWindow(
+      ensureInitialized: windowManager.ensureInitialized,
+      allowClose: () => windowManager.setPreventClose(false),
+      show: windowManager.show,
+      focus: windowManager.focus,
+      showInTaskbar: () => windowManager.setSkipTaskbar(false),
+    );
   }
 
   Future<bool> get isVisible async {

@@ -17,8 +17,14 @@ Future<T?> loadPlatformDeviceInfo<T>({
 }) async {
   try {
     return await read();
-  } on RangeError {
-    if (windows) return null;
+  } catch (error) {
+    if (windows) {
+      commonPrint.log(
+        'Failed to load Windows device info: $error',
+        logLevel: LogLevel.warning,
+      );
+      return null;
+    }
     rethrow;
   }
 }

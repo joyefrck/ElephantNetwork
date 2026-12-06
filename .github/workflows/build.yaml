@@ -287,6 +287,14 @@ jobs:
               Write-Output ("{0}: machine=0x{1:X4}" -f $nativeFile.Name, $machine)
               if ($machine -ne $expectedMachine) { throw "Wrong native architecture: $($nativeFile.FullName)" }
             }
+            $requiredRuntimeDlls = if ('${{ matrix.arch }}' -eq 'arm64') {
+              @('vcruntime140.dll', 'msvcp140.dll')
+            } else {
+              @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
+            }
+            foreach ($runtimeDll in $requiredRuntimeDlls) {
+              if (!(Test-Path (Join-Path $installDir $runtimeDll))) { throw "Missing bundled MSVC runtime DLL: $runtimeDll" }
+            }
             $info = (Get-Item $appPath).VersionInfo
             if ($info.CompanyName -ne 'com.elephantroute' -or $info.ProductName -ne 'ElephantNetwork') { throw 'Windows storage identity is not isolated' }
             if ($info.FileMajorPart -ne $expectedVersion.Major -or $info.FileMinorPart -ne $expectedVersion.Minor -or $info.FileBuildPart -ne $expectedVersion.Build -or $info.FilePrivatePart -ne $expectedBuild) { throw "Unexpected executable version: $($info.FileVersion)" }
