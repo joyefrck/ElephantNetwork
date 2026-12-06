@@ -17,12 +17,14 @@ class XboardSessionCoordinator {
     required XboardApi api,
     required XboardSessionStore store,
     required XboardManagedProfileGateway managedProfile,
+    Future<String> Function()? resolveDomain,
     void Function(XboardSessionState state)? onChanged,
     Future<void> Function(Duration delay)? retryDelay,
     void Function()? onCancelSync,
   }) : _api = api,
        _store = store,
        _managedProfile = managedProfile,
+       _resolveDomain = resolveDomain,
        _onChanged = onChanged,
        _retryDelay = retryDelay ?? Future<void>.delayed,
        _onCancelSync = onCancelSync;
@@ -36,6 +38,7 @@ class XboardSessionCoordinator {
   final XboardApi _api;
   final XboardSessionStore _store;
   final XboardManagedProfileGateway _managedProfile;
+  final Future<String> Function()? _resolveDomain;
   final void Function(XboardSessionState state)? _onChanged;
   final Future<void> Function(Duration delay) _retryDelay;
   final void Function()? _onCancelSync;
@@ -48,19 +51,28 @@ class XboardSessionCoordinator {
 
   Future<bool> _restore() async {
     _setState(const XboardSessionState.loading());
+    String? email;
     String? token;
     try {
-      final email = await _store.readEmail();
-      _setState(XboardSessionState.loading(email: email));
+      email = await _store.readEmail();
       token = await _store.readToken();
     } catch (_) {
       _setUnauthenticated();
       return false;
     }
     if (token == null || token.isEmpty) {
-      _setUnauthenticated();
+      _setState(
+        XboardSessionState(
+          status: XboardSessionStatus.unauthenticated,
+          email: email,
+        ),
+      );
       return false;
     }
+    _setState(XboardSessionState.loading(email: email));
+    try {
+      await _resolveDomain?.call();
+    } catch (_) {}
     return _activate(token, persist: false, exposeFailure: false);
   }
 

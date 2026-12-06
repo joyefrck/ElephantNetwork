@@ -39,11 +39,15 @@ class XboardSessionController extends _$XboardSessionController {
 
   @override
   XboardSessionState build() {
+    final domainResolver = ref.read(accountDomainResolverProvider);
     final managedProfile = ref.read(xboardManagedProfileGatewayProvider);
     _coordinator = XboardSessionCoordinator(
       api: ref.read(xboardApiProvider),
       store: ref.read(xboardSessionStoreProvider),
       managedProfile: managedProfile,
+      resolveDomain: () => domainResolver.resolve(
+        force: !domainResolver.state.isResolving,
+      ),
       onChanged: (value) => state = value,
       onCancelSync: managedProfile is RiverpodXboardManagedProfileGateway
           ? managedProfile.cancelActiveReconcile

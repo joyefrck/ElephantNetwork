@@ -49,7 +49,7 @@ final class AppUpdateClientProvider
   }
 }
 
-String _$appUpdateClientHash() => r'4979fec74f7bbc7f37e2e0593b7c30919422d652';
+String _$appUpdateClientHash() => r'60bd354265ffb0b3600eae8b17dadcfb28205392';
 
 @ProviderFor(CommonAction)
 final commonActionProvider = CommonActionProvider._();

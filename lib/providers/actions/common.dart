@@ -4,7 +4,7 @@ part of '../action.dart';
 AppUpdateClient appUpdateClient(Ref ref) {
   return AppUpdateClient(
     dio: request.dio,
-    resolveBaseUrl: xboardDomainResolver.resolve,
+    resolveBaseUrl: ref.read(accountDomainResolverProvider).resolve,
   );
 }
 

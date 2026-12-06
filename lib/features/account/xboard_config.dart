@@ -18,6 +18,7 @@ class XboardConfig {
     (url: 'https://www.elephant223.com', weight: 60),
     (url: 'https://www.elphantroute.com', weight: 50),
     (url: 'https://www.elephant111.com', weight: 50),
+    (url: 'https://dx.elephant111.org', weight: 40),
     (url: 'https://www.elephant111.org', weight: 30),
   ];
   static const loginPath = '/api/v1/passport/auth/login';

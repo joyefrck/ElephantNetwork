@@ -11,7 +11,7 @@ void main() {
       'tool/verify_android_upgrade_signature.sh',
     ).readAsStringSync();
 
-    expect(pubspec, contains('version: 3.0.1+30001'));
+    expect(pubspec, contains('version: 3.0.2+30002'));
     expect(gradle, contains('applicationId = "com.elephantroute"'));
     expect(verifier, contains('apksigner'));
     expect(verifier, contains('Android upgrade signature mismatch'));

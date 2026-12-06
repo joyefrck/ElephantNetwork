@@ -7,60 +7,154 @@ import 'package:fl_clash/state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class XboardGate extends ConsumerWidget {
+class XboardGate extends ConsumerStatefulWidget {
   const XboardGate({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<XboardGate> createState() => _XboardGateState();
+}
+
+class _XboardGateState extends ConsumerState<XboardGate> {
+  bool _holdingForRouteReveal = false;
+  bool _routeBannerSettled = true;
+  String? _heldEmail;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual<XboardSessionState>(
+      xboardSessionControllerProvider,
+      (previous, next) {
+        if (next.status == XboardSessionStatus.loading) {
+          final email = next.email?.trim() ?? '';
+          if (email.isNotEmpty) {
+            _heldEmail = email;
+          }
+          return;
+        }
+        if (previous?.status == XboardSessionStatus.loading &&
+            next.status == XboardSessionStatus.authenticated) {
+          _heldEmail = next.session?.account.email ?? _heldEmail;
+          final resolver = ref.read(accountDomainResolverProvider);
+          if (!_routeBannerSettled &&
+              resolver.state.phase != XboardDomainResolutionPhase.idle) {
+            setState(() {
+              _holdingForRouteReveal = true;
+            });
+          }
+          return;
+        }
+        if (_holdingForRouteReveal &&
+            next.status != XboardSessionStatus.authenticated) {
+          setState(() {
+            _holdingForRouteReveal = false;
+          });
+        }
+      },
+      fireImmediately: true,
+    );
+  }
+
+  void _handleRouteSettledChanged(bool settled) {
+    _routeBannerSettled = settled;
+    if (settled && _holdingForRouteReveal && mounted) {
+      setState(() {
+        _holdingForRouteReveal = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(xboardSessionControllerProvider);
+    if (state.status == XboardSessionStatus.authenticated &&
+        _holdingForRouteReveal) {
+      return XboardSessionWaitView(
+        key: const ValueKey('xboard-session-wait'),
+        email: _heldEmail ?? state.session?.account.email,
+        onRouteSettledChanged: _handleRouteSettledChanged,
+      );
+    }
     return switch (state.status) {
-      XboardSessionStatus.authenticated => child,
-      XboardSessionStatus.authenticating ||
-      XboardSessionStatus.loading => XboardSessionWaitView(email: state.email),
+      XboardSessionStatus.authenticated => widget.child,
+      XboardSessionStatus.loading => XboardSessionWaitView(
+        key: const ValueKey('xboard-session-wait'),
+        email: state.email,
+        triggerIdleResolve: state.email?.trim().isNotEmpty ?? false,
+        onRouteSettledChanged: _handleRouteSettledChanged,
+      ),
+      XboardSessionStatus.authenticating => XboardSessionWaitView(
+        key: const ValueKey('xboard-session-wait'),
+        email: state.email,
+      ),
       XboardSessionStatus.unauthenticated ||
       XboardSessionStatus.unavailable => const XboardLoginView(),
     };
   }
 }
 
-class XboardSessionWaitView extends StatelessWidget {
-  const XboardSessionWaitView({super.key, required this.email});
+class XboardSessionWaitView extends ConsumerWidget {
+  const XboardSessionWaitView({
+    super.key,
+    required this.email,
+    this.triggerIdleResolve = false,
+    this.onRouteSettledChanged,
+  });
 
   final String? email;
+  final bool triggerIdleResolve;
+  final ValueChanged<bool>? onRouteSettledChanged;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final normalizedEmail = email?.trim() ?? '';
+    final domainResolver = ref.watch(accountDomainResolverProvider);
     return XboardEntryShell(
       child: SafeArea(
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset('assets/images/icon.png', width: 84, height: 84),
-              const SizedBox(height: 18),
-              Text(
-                appName,
-                style: context.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset('assets/images/icon.png', width: 84, height: 84),
+                  const SizedBox(height: 18),
+                  Text(
+                    appName,
+                    textAlign: TextAlign.center,
+                    style: context.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  if (normalizedEmail.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      context.appLocalizations.helloUser(normalizedEmail),
+                      textAlign: TextAlign.center,
+                      style: context.textTheme.bodyLarge,
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  _XboardLoginRouteBanner(
+                    resolver: domainResolver,
+                    busy: true,
+                    showRefresh: false,
+                    triggerIdleResolve: triggerIdleResolve,
+                    onSettledChanged: onRouteSettledChanged,
+                  ),
+                  const SizedBox(height: 24),
+                  const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  ),
+                ],
               ),
-              if (normalizedEmail.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  context.appLocalizations.helloUser(normalizedEmail),
-                  style: context.textTheme.bodyLarge,
-                ),
-              ],
-              const SizedBox(height: 28),
-              const SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -346,10 +440,19 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
 }
 
 class _XboardLoginRouteBanner extends StatefulWidget {
-  const _XboardLoginRouteBanner({required this.resolver, required this.busy});
+  const _XboardLoginRouteBanner({
+    required this.resolver,
+    required this.busy,
+    this.showRefresh = true,
+    this.triggerIdleResolve = true,
+    this.onSettledChanged,
+  });
 
   final XboardDomainResolver resolver;
   final bool busy;
+  final bool showRefresh;
+  final bool triggerIdleResolve;
+  final ValueChanged<bool>? onSettledChanged;
 
   @override
   State<_XboardLoginRouteBanner> createState() =>
@@ -359,10 +462,13 @@ class _XboardLoginRouteBanner extends StatefulWidget {
 class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
     with SingleTickerProviderStateMixin {
   static const _stepDuration = Duration(milliseconds: 650);
+  static const _settledHoldDuration = Duration(milliseconds: 500);
 
   late final AnimationController _pulseController;
   Timer? _pacingTimer;
+  Timer? _settleTimer;
   int _displayStage = 2;
+  bool _settled = true;
 
   @override
   void initState() {
@@ -372,7 +478,8 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
       duration: const Duration(milliseconds: 1400),
     );
     widget.resolver.stateListenable.addListener(_onResolverChanged);
-    _syncInitialState(triggerIdleResolve: true);
+    _syncInitialState(triggerIdleResolve: widget.triggerIdleResolve);
+    widget.onSettledChanged?.call(_settled);
   }
 
   @override
@@ -382,16 +489,55 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
       oldWidget.resolver.stateListenable.removeListener(_onResolverChanged);
       widget.resolver.stateListenable.addListener(_onResolverChanged);
       _pacingTimer?.cancel();
-      _syncInitialState(triggerIdleResolve: true);
+      _settleTimer?.cancel();
+      _syncInitialState(triggerIdleResolve: widget.triggerIdleResolve);
+      widget.onSettledChanged?.call(_settled);
+      return;
+    }
+    if (!oldWidget.triggerIdleResolve &&
+        widget.triggerIdleResolve &&
+        widget.resolver.state.phase == XboardDomainResolutionPhase.idle) {
+      unawaited(widget.resolver.resolve());
+    }
+    if (oldWidget.onSettledChanged == null &&
+        widget.onSettledChanged != null) {
+      widget.onSettledChanged!(_settled);
+      if (!_settled &&
+          _displayStage >= 2 &&
+          !widget.resolver.state.isResolving &&
+          (_settleTimer == null || !_settleTimer!.isActive)) {
+        _scheduleSettledIfNeeded();
+      }
     }
   }
 
   @override
   void dispose() {
     _pacingTimer?.cancel();
+    _settleTimer?.cancel();
     widget.resolver.stateListenable.removeListener(_onResolverChanged);
     _pulseController.dispose();
     super.dispose();
+  }
+
+  void _setSettled(bool value) {
+    if (_settled == value) return;
+    _settled = value;
+    widget.onSettledChanged?.call(value);
+  }
+
+  void _scheduleSettledIfNeeded() {
+    _settleTimer?.cancel();
+    if (widget.onSettledChanged == null) {
+      _settled = true;
+      return;
+    }
+    _settleTimer = Timer(_settledHoldDuration, () {
+      if (!mounted) return;
+      if (_displayStage >= 2 && !widget.resolver.state.isResolving) {
+        _setSettled(true);
+      }
+    });
   }
 
   void _syncInitialState({required bool triggerIdleResolve}) {
@@ -409,10 +555,13 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
     }
     _displayStage = 2;
     _pulseController.stop();
+    _setSettled(true);
   }
 
   void _startPacing() {
     _pacingTimer?.cancel();
+    _settleTimer?.cancel();
+    _setSettled(false);
     _displayStage = 0;
     if (!_pulseController.isAnimating) {
       _pulseController.repeat(reverse: true);
@@ -428,6 +577,7 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
           _displayStage = 2;
           if (!widget.resolver.state.isResolving) {
             _pulseController.stop();
+            _scheduleSettledIfNeeded();
           }
         });
       });
@@ -438,6 +588,8 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
     if (!mounted) return;
     final resolving = widget.resolver.state.isResolving;
     if (resolving) {
+      _settleTimer?.cancel();
+      _setSettled(false);
       if (_displayStage == 2) {
         setState(() {
           _startPacing();
@@ -451,6 +603,7 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
       setState(() {
         _pulseController.stop();
       });
+      _scheduleSettledIfNeeded();
     }
   }
 
@@ -576,24 +729,26 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
               ),
             ),
           ),
-          const SizedBox(width: 4),
-          IconButton(
-            key: const Key('xboard-login-route-refresh'),
-            tooltip: l10n.loginRouteRefresh,
-            iconSize: 16,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-            visualDensity: VisualDensity.compact,
-            onPressed: _isDisplayingLoading || widget.busy
-                ? null
-                : _refreshRoute,
-            icon: Icon(
-              Icons.refresh_rounded,
-              color: _isDisplayingLoading || widget.busy
-                  ? textColor.withValues(alpha: 0.4)
-                  : textColor,
+          if (widget.showRefresh) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              key: const Key('xboard-login-route-refresh'),
+              tooltip: l10n.loginRouteRefresh,
+              iconSize: 16,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+              visualDensity: VisualDensity.compact,
+              onPressed: _isDisplayingLoading || widget.busy
+                  ? null
+                  : _refreshRoute,
+              icon: Icon(
+                Icons.refresh_rounded,
+                color: _isDisplayingLoading || widget.busy
+                    ? textColor.withValues(alpha: 0.4)
+                    : textColor,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

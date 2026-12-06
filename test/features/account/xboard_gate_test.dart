@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/features/account/account.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -454,6 +456,131 @@ void main() {
       expect(find.text(entry.$2), findsOneWidget);
     }
   });
+
+  testWidgets(
+    'logged-in startup shows dynamic route detection and reveals home after selecting first healthy domain',
+    (tester) async {
+      final hangingProbe = Completer<bool>();
+      addTearDown(() {
+        if (!hangingProbe.isCompleted) hangingProbe.complete(false);
+      });
+      final resolver = XboardDomainResolver(
+        transport: _AsyncGateDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://slow.example.com',
+                'weight': 100,
+                'enabled': true,
+              },
+              {
+                'url': 'https://fast.example.com',
+                'weight': 60,
+                'enabled': true,
+              },
+            ],
+          },
+          onProbe: (uri) {
+            if (uri.host == 'slow.example.com') {
+              return hangingProbe.future;
+            }
+            return Future.value(uri.host == 'fast.example.com');
+          },
+        ),
+        store: _GateDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+
+      await _pumpGate(
+        tester,
+        const XboardSessionState.loading(email: 'owner@example.com'),
+        domainResolver: resolver,
+      );
+
+      expect(find.text('Hello, owner@example.com'), findsOneWidget);
+      expect(
+        find.text('Loading system route configuration...'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('xboard-login-route-refresh')),
+        findsNothing,
+      );
+
+      await _pumpGate(
+        tester,
+        XboardSessionState.authenticated(
+          XboardSession(token: 'token', account: _account()),
+        ),
+        domainResolver: resolver,
+      );
+      expect(find.byKey(const Key('child')), findsNothing);
+      expect(
+        find.text('Loading system route configuration...'),
+        findsOneWidget,
+      );
+
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump();
+      expect(find.text('Checking available sign-in domains...'), findsOneWidget);
+      expect(find.byKey(const Key('child')), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump();
+      expect(find.text('Sign-in domain: fast.example.com'), findsOneWidget);
+      expect(find.byKey(const Key('child')), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(find.byKey(const Key('child')), findsOneWidget);
+      expect(hangingProbe.isCompleted, isFalse);
+    },
+  );
+
+  testWidgets(
+    'failed startup session restore opens login immediately without startup hold',
+    (tester) async {
+      final resolver = XboardDomainResolver(
+        transport: _GateDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://fast.example.com',
+                'weight': 60,
+                'enabled': true,
+              },
+            ],
+          },
+          healthyHosts: {'fast.example.com'},
+        ),
+        store: _GateDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+
+      await _pumpGate(
+        tester,
+        const XboardSessionState.loading(email: 'owner@example.com'),
+        domainResolver: resolver,
+      );
+      expect(
+        find.text('Loading system route configuration...'),
+        findsOneWidget,
+      );
+
+      await _pumpGate(
+        tester,
+        const XboardSessionState(
+          status: XboardSessionStatus.unauthenticated,
+          email: 'owner@example.com',
+        ),
+        domainResolver: resolver,
+      );
+
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(find.text('Sign in'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
 }
 
 Future<void> _pumpGate(
@@ -543,6 +670,19 @@ class _DynamicGateDomainTransport implements XboardDomainTransport {
 
   @override
   Future<bool> probe(Uri uri) async => isHealthy(uri);
+}
+
+class _AsyncGateDomainTransport implements XboardDomainTransport {
+  _AsyncGateDomainTransport({required this.config, required this.onProbe});
+
+  final Object? config;
+  final Future<bool> Function(Uri uri) onProbe;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) async => config;
+
+  @override
+  Future<bool> probe(Uri uri) => onProbe(uri);
 }
 
 Widget _authenticatedChild(BuildContext context) {

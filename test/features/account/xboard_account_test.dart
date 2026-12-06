@@ -877,6 +877,45 @@ void main() {
       expect(gateway.subscription?.queryParameters['flag'], 'meta');
     });
 
+    test(
+      'restore resolves available domain only when a stored token exists',
+      () async {
+        final store = XboardSessionStore(
+          secureStore: _MemorySecureStore(),
+          legacyStore: _MemoryLegacyStore(null),
+        );
+        final events = <String>[];
+        final transport = _RecordingOrderTransport(
+          onRequest: (path) => events.add('api:$path'),
+          responses: {
+            XboardConfig.userInfoPath: {
+              'data': {'email': 'owner@example.com'},
+            },
+          },
+        );
+        XboardSessionCoordinator buildCoordinator() => XboardSessionCoordinator(
+          api: XboardApi(transport: transport),
+          store: store,
+          managedProfile: _FakeManagedProfileGateway(),
+          resolveDomain: () async {
+            events.add('resolveDomain');
+            return 'https://fast.example.com';
+          },
+        );
+
+        await store.saveEmail('owner@example.com');
+        final unauthenticatedCoordinator = buildCoordinator();
+        expect(await unauthenticatedCoordinator.restore(), isFalse);
+        expect(events, isEmpty);
+        expect(unauthenticatedCoordinator.state.email, 'owner@example.com');
+
+        await store.saveSession('stored-token', 'owner@example.com');
+        final authenticatedCoordinator = buildCoordinator();
+        expect(await authenticatedCoordinator.restore(), isTrue);
+        expect(events, ['resolveDomain', 'api:${XboardConfig.userInfoPath}']);
+      },
+    );
+
     test('secure storage failure opens a clean login entry', () async {
       final coordinator = XboardSessionCoordinator(
         api: XboardApi(transport: _FakeTransport(const {})),
@@ -1290,9 +1329,21 @@ void main() {
     test(
       'uses cached candidates and built-in seed domains when remote config fails',
       () async {
+        expect(
+          XboardConfig.fallbackDomains.map((item) => item.url).toSet(),
+          const {
+            'https://www.elephant223.com',
+            'https://www.elephant111.com',
+            'https://www.elphantroute.com',
+            'https://www.elephant111.org',
+            'https://dx.elphantroute.com',
+            'https://dx.elephant111.org',
+          },
+        );
+
         final resolverWithSeeds = XboardDomainResolver(
           transport: _FailingConfigDomainTransport(
-            healthyHosts: {'www.elephant223.com'},
+            healthyHosts: {'dx.elephant111.org'},
           ),
           store: _MemoryDomainStore('https://dx.elphantroute.com'),
           hasNetworkConnection: () async => true,
@@ -1300,7 +1351,7 @@ void main() {
 
         expect(
           await resolverWithSeeds.resolve(),
-          'https://www.elephant223.com',
+          'https://dx.elephant111.org',
         );
         expect(
           resolverWithSeeds.state.phase,
@@ -1378,6 +1429,75 @@ void main() {
       expect(await resolver.resolve(), 'https://raced.example.com');
       expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
     });
+
+    test(
+      'selects the first healthy domain immediately without waiting for slow probes',
+      () async {
+        final slowPrimary = Completer<bool>();
+        final slowBackup = Completer<bool>();
+        final store = _MemoryDomainStore();
+        final resolver = XboardDomainResolver(
+          transport: _AsyncProbeDomainTransport(
+            config: {
+              'domains': [
+                {
+                  'url': 'https://hanging.example.com',
+                  'weight': 100,
+                  'enabled': true,
+                },
+                {
+                  'url': 'https://fast.example.com',
+                  'weight': 60,
+                  'enabled': true,
+                },
+                {
+                  'url': 'https://later-healthy.example.com',
+                  'weight': 40,
+                  'enabled': true,
+                },
+              ],
+            },
+            onProbe: (uri) {
+              if (uri.host == 'hanging.example.com') {
+                return slowPrimary.future;
+              }
+              if (uri.host == 'fast.example.com') {
+                return Future.value(true);
+              }
+              if (uri.host == 'later-healthy.example.com') {
+                return slowBackup.future;
+              }
+              return Future.value(false);
+            },
+          ),
+          store: store,
+          hasNetworkConnection: () async => true,
+        );
+
+        final selected = await resolver.resolve().timeout(
+          const Duration(milliseconds: 200),
+        );
+
+        expect(selected, 'https://fast.example.com');
+        expect(store.value, 'https://fast.example.com');
+        expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
+        expect(resolver.state.host, 'fast.example.com');
+        expect(slowPrimary.isCompleted, isFalse);
+        expect(slowBackup.isCompleted, isFalse);
+
+        slowBackup.complete(true);
+        slowPrimary.complete(false);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(resolver.current, 'https://fast.example.com');
+        expect(resolver.state.host, 'fast.example.com');
+        expect(resolver.healthyBaseUrls, [
+          'https://fast.example.com',
+          'https://later-healthy.example.com',
+        ]);
+        expect(resolver.unhealthyHosts, contains('hanging.example.com'));
+      },
+    );
   });
 }
 
@@ -1635,6 +1755,39 @@ class _UriAwareDomainTransport implements XboardDomainTransport {
 
   @override
   Future<bool> probe(Uri uri) async => healthyHosts.contains(uri.host);
+}
+
+class _AsyncProbeDomainTransport implements XboardDomainTransport {
+  _AsyncProbeDomainTransport({required this.config, required this.onProbe});
+
+  final Object? config;
+  final Future<bool> Function(Uri uri) onProbe;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) async => config;
+
+  @override
+  Future<bool> probe(Uri uri) => onProbe(uri);
+}
+
+class _RecordingOrderTransport implements XboardTransport {
+  _RecordingOrderTransport({required this.onRequest, required this.responses});
+
+  final void Function(String path) onRequest;
+  final Map<String, Object?> responses;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    String? token,
+    Map<String, Object?>? data,
+  }) async {
+    onRequest(path);
+    final response = responses[path];
+    if (response is Exception) throw response;
+    return response;
+  }
 }
 
 class _MemoryCandidatesDomainStore

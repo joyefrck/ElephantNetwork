@@ -393,6 +393,78 @@ void main() {
       expect(requestedHosts, ['other.example.com', 'healthy.example.com']);
     },
   );
+
+  test(
+    'session controller restore re-detects available domain immediately for logged-in account',
+    () async {
+      var activeHost = 'stale.example.com';
+      final hangingProbe = Completer<bool>();
+      addTearDown(() {
+        if (!hangingProbe.isCompleted) hangingProbe.complete(false);
+      });
+      final resolver = XboardDomainResolver(
+        transport: _AsyncProviderDomainTransport(
+          configBuilder: () => {
+            'domains': [
+              {
+                'url': 'https://hanging.example.com',
+                'weight': 100,
+                'enabled': true,
+              },
+              {'url': 'https://$activeHost', 'weight': 60, 'enabled': true},
+            ],
+          },
+          onProbe: (uri) {
+            if (uri.host == 'hanging.example.com') {
+              return hangingProbe.future;
+            }
+            return Future.value(uri.host == activeHost);
+          },
+        ),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      expect(await resolver.resolve(), 'https://stale.example.com');
+
+      activeHost = 'fresh.example.com';
+      final secureStore = _MemorySecureStore();
+      final sessionStore = XboardSessionStore(
+        secureStore: secureStore,
+        legacyStore: _MemoryLegacyStore(),
+      );
+      await sessionStore.saveSession('stored-token', 'owner@example.com');
+
+      String? usedHost;
+      final container = ProviderContainer(
+        overrides: [
+          accountDomainResolverProvider.overrideWithValue(resolver),
+          xboardSessionStoreProvider.overrideWithValue(sessionStore),
+          xboardManagedProfileGatewayProvider.overrideWithValue(
+            _NoopManagedProfileGateway(),
+          ),
+          xboardApiProvider.overrideWith((ref) {
+            return XboardApi(
+              transport: _ResolverInspectingTransport(
+                resolver: ref.read(accountDomainResolverProvider),
+                onHostUsed: (host) => usedHost = host,
+              ),
+            );
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final restored = await container
+          .read(xboardSessionControllerProvider.notifier)
+          .restore()
+          .timeout(const Duration(milliseconds: 200));
+
+      expect(restored, isTrue);
+      expect(resolver.current, 'https://fresh.example.com');
+      expect(usedHost, 'fresh.example.com');
+      expect(hangingProbe.isCompleted, isFalse);
+    },
+  );
 }
 
 const _account = XboardAccount(
@@ -547,4 +619,44 @@ class _FakeDomainTransport implements XboardDomainTransport {
 
   @override
   Future<bool> probe(Uri uri) async => healthyHosts.contains(uri.host);
+}
+
+class _AsyncProviderDomainTransport implements XboardDomainTransport {
+  _AsyncProviderDomainTransport({
+    required this.configBuilder,
+    required this.onProbe,
+  });
+
+  final Object? Function() configBuilder;
+  final Future<bool> Function(Uri uri) onProbe;
+
+  @override
+  Future<Object?> fetchConfig(Uri uri) async => configBuilder();
+
+  @override
+  Future<bool> probe(Uri uri) => onProbe(uri);
+}
+
+class _ResolverInspectingTransport implements XboardTransport {
+  _ResolverInspectingTransport({
+    required this.resolver,
+    required this.onHostUsed,
+  });
+
+  final XboardDomainResolver resolver;
+  final void Function(String host) onHostUsed;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    String? token,
+    Map<String, Object?>? data,
+  }) async {
+    final baseUrl = await resolver.resolve();
+    onHostUsed(Uri.parse(baseUrl).host);
+    return {
+      'data': {'email': 'owner@example.com'},
+    };
+  }
 }

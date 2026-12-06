@@ -75,8 +75,8 @@ class DioXboardDomainTransport implements XboardDomainTransport {
           dio ??
           Dio(
             BaseOptions(
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 15),
+              connectTimeout: const Duration(seconds: 4),
+              receiveTimeout: const Duration(seconds: 4),
             ),
           );
 
@@ -84,7 +84,13 @@ class DioXboardDomainTransport implements XboardDomainTransport {
 
   @override
   Future<Object?> fetchConfig(Uri uri) async {
-    final response = await _dio.getUri<Object?>(uri);
+    final response = await _dio.getUri<Object?>(
+      uri,
+      options: Options(
+        sendTimeout: const Duration(seconds: 3),
+        receiveTimeout: const Duration(seconds: 3),
+      ),
+    );
     return response.data;
   }
 
@@ -94,8 +100,8 @@ class DioXboardDomainTransport implements XboardDomainTransport {
       final response = await _dio.getUri<Object?>(
         uri,
         options: Options(
-          sendTimeout: const Duration(seconds: 6),
-          receiveTimeout: const Duration(seconds: 6),
+          sendTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 4),
           headers: const {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'},
           validateStatus: (status) => status != null && status < 500,
         ),
@@ -261,47 +267,26 @@ class XboardDomainResolver {
         candidateCount: candidates.length,
       ),
     );
-    final probes = await Future.wait(
-      candidates.map((candidate) async {
-        final stopwatch = Stopwatch()..start();
-        final available = await _transport.probe(
-          Uri.parse(candidate.url).resolve(candidate.healthPath),
-        );
-        stopwatch.stop();
-        return _Probe(candidate, available, stopwatch.elapsedMilliseconds);
-      }),
+    final winner = await _probeFirstAvailable(
+      generation: generation,
+      candidates: candidates,
     );
-    final available = probes.where((probe) => probe.available).toList()
-      ..sort((left, right) {
-        final weight = right.candidate.weight.compareTo(left.candidate.weight);
-        return weight != 0 ? weight : left.latency.compareTo(right.latency);
-      });
-    if (available.isNotEmpty) {
-      final best = available.first;
+    if (winner != null) {
       if (generation == _generation) {
-        _current = best.candidate.url;
+        _current = winner.candidate.url;
         _lastResolvedAt = DateTime.now();
-        _healthyBaseUrls = available
-            .map((probe) => probe.candidate.url)
-            .toList(growable: false);
-        _unhealthyHosts = probes
-            .where((probe) => !probe.available)
-            .map((probe) => Uri.tryParse(probe.candidate.url)?.host)
-            .nonNulls
-            .where((host) => host.isNotEmpty)
-            .toSet();
-        await _writeCachedUrl(best.candidate.url);
+        await _writeCachedUrl(winner.candidate.url);
         _emitState(
           generation,
           XboardDomainResolutionState(
             phase: XboardDomainResolutionPhase.selected,
-            selectedUrl: best.candidate.url,
-            latencyMs: best.latency,
+            selectedUrl: winner.candidate.url,
+            latencyMs: winner.latency,
             candidateCount: candidates.length,
           ),
         );
       }
-      return best.candidate.url;
+      return winner.candidate.url;
     }
     final connected = await _hasNetworkConnection();
     if (generation == _generation) {
@@ -336,6 +321,73 @@ class XboardDomainResolver {
   void _emitState(int generation, XboardDomainResolutionState nextState) {
     if (generation == _generation) {
       _state.value = nextState;
+    }
+  }
+
+  Future<_Probe?> _probeFirstAvailable({
+    required int generation,
+    required List<XboardDomainCandidate> candidates,
+  }) {
+    if (generation == _generation) {
+      _healthyBaseUrls = const [];
+      _unhealthyHosts = const {};
+    }
+    if (candidates.isEmpty) {
+      return Future.value(null);
+    }
+    final completer = Completer<_Probe?>();
+    final healthyUrls = <String>[];
+    final unhealthyHosts = <String>{};
+    var remaining = candidates.length;
+    for (final candidate in candidates) {
+      unawaited(
+        _runProbe(candidate)
+            .then((probe) {
+              if (probe.available) {
+                if (!healthyUrls.contains(probe.candidate.url)) {
+                  healthyUrls.add(probe.candidate.url);
+                }
+                if (generation == _generation) {
+                  _healthyBaseUrls = List<String>.unmodifiable(healthyUrls);
+                }
+                if (!completer.isCompleted) {
+                  if (generation == _generation) {
+                    _unhealthyHosts = Set<String>.unmodifiable(unhealthyHosts);
+                  }
+                  completer.complete(probe);
+                }
+              } else {
+                final host = Uri.tryParse(probe.candidate.url)?.host;
+                if (host != null && host.isNotEmpty) {
+                  unhealthyHosts.add(host);
+                  if (generation == _generation) {
+                    _unhealthyHosts = Set<String>.unmodifiable(unhealthyHosts);
+                  }
+                }
+              }
+            })
+            .whenComplete(() {
+              remaining--;
+              if (remaining == 0 && !completer.isCompleted) {
+                completer.complete(null);
+              }
+            }),
+      );
+    }
+    return completer.future;
+  }
+
+  Future<_Probe> _runProbe(XboardDomainCandidate candidate) async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      final available = await _transport.probe(
+        Uri.parse(candidate.url).resolve(candidate.healthPath),
+      );
+      stopwatch.stop();
+      return _Probe(candidate, available, stopwatch.elapsedMilliseconds);
+    } catch (_) {
+      stopwatch.stop();
+      return _Probe(candidate, false, stopwatch.elapsedMilliseconds);
     }
   }
 
@@ -382,7 +434,9 @@ class XboardDomainResolver {
       ),
     );
     final seen = <String>{};
-    return result.where((candidate) => seen.add(candidate.url)).toList();
+    final unique = result.where((candidate) => seen.add(candidate.url)).toList()
+      ..sort((left, right) => right.weight.compareTo(left.weight));
+    return unique;
   }
 
   Future<List<XboardDomainCandidate>> _fetchRemoteCandidates() async {
@@ -420,7 +474,10 @@ class XboardDomainResolver {
             }),
       );
     }
-    return completer.future;
+    return completer.future.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () => const [],
+    );
   }
 
   Future<List<XboardDomainCandidate>> _readCachedCandidates() async {

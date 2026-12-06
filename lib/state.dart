@@ -342,7 +342,6 @@ class GlobalState {
       });
     };
     container.read(systemActionProvider.notifier).updateTray();
-    unawaited(container.read(commonActionProvider.notifier).autoCheckUpdate());
     autoLaunch?.updateStatus(container.read(appSettingProvider).autoLaunch);
     if (!container.read(appSettingProvider).silentLaunch) {
       window?.show();
@@ -354,6 +353,7 @@ class GlobalState {
     final authenticated = await container
         .read(xboardSessionControllerProvider.notifier)
         .restore();
+    unawaited(container.read(commonActionProvider.notifier).autoCheckUpdate());
     if (authenticated) {
       try {
         await startAuthenticatedRuntime();
