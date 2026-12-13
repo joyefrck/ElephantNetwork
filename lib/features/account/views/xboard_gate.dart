@@ -6,6 +6,9 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'login_verification.dart';
 
 class XboardGate extends ConsumerStatefulWidget {
   const XboardGate({super.key, required this.child});
@@ -20,41 +23,56 @@ class _XboardGateState extends ConsumerState<XboardGate> {
   bool _holdingForRouteReveal = false;
   bool _routeBannerSettled = true;
   String? _heldEmail;
+  late final ProviderSubscription<XboardSessionState> _subscription;
+
+  @override
+  void dispose() {
+    _subscription.close();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
-    ref.listenManual<XboardSessionState>(
-      xboardSessionControllerProvider,
-      (previous, next) {
-        if (next.status == XboardSessionStatus.loading) {
-          final email = next.email?.trim() ?? '';
-          if (email.isNotEmpty) {
-            _heldEmail = email;
-          }
-          return;
-        }
-        if (previous?.status == XboardSessionStatus.loading &&
-            next.status == XboardSessionStatus.authenticated) {
-          _heldEmail = next.session?.account.email ?? _heldEmail;
-          final resolver = ref.read(accountDomainResolverProvider);
-          if (!_routeBannerSettled &&
-              resolver.state.phase != XboardDomainResolutionPhase.idle) {
-            setState(() {
-              _holdingForRouteReveal = true;
+    _subscription = ProviderScope.containerOf(context, listen: false)
+        .listen<XboardSessionState>(xboardSessionControllerProvider, (
+          previous,
+          next,
+        ) {
+          if (previous?.isAuthenticated == true &&
+              previous?.session?.token != next.session?.token) {
+            scheduleMicrotask(() {
+              if (mounted) {
+                Navigator.of(context).popUntil((route) => route.isFirst);
+              }
             });
           }
-          return;
-        }
-        if (_holdingForRouteReveal &&
-            next.status != XboardSessionStatus.authenticated) {
-          setState(() {
-            _holdingForRouteReveal = false;
-          });
-        }
-      },
-      fireImmediately: true,
-    );
+          if (next.status == XboardSessionStatus.loading) {
+            final email = next.email?.trim() ?? '';
+            if (email.isNotEmpty) {
+              _heldEmail = email;
+            }
+            return;
+          }
+          if (previous?.status == XboardSessionStatus.loading &&
+              next.status == XboardSessionStatus.authenticated) {
+            _heldEmail = next.session?.account.email ?? _heldEmail;
+            final resolver = ref.read(accountDomainResolverProvider);
+            if (!_routeBannerSettled &&
+                resolver.state.phase != XboardDomainResolutionPhase.idle) {
+              setState(() {
+                _holdingForRouteReveal = true;
+              });
+            }
+            return;
+          }
+          if (_holdingForRouteReveal &&
+              next.status != XboardSessionStatus.authenticated) {
+            setState(() {
+              _holdingForRouteReveal = false;
+            });
+          }
+        }, fireImmediately: true);
   }
 
   void _handleRouteSettledChanged(bool settled) {
@@ -188,20 +206,56 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    final authenticated = await ref
-        .read(xboardSessionControllerProvider.notifier)
-        .login(_emailController.text, _passwordController.text);
-    if (authenticated) {
-      try {
-        await globalState.startAuthenticatedRuntime();
-      } catch (_) {
-        await ref.read(xboardSessionControllerProvider.notifier).logout();
-        if (mounted) {
-          context.showNotifier(context.appLocalizations.serviceUnavailable);
+  bool _submitting = false;
+
+  Future<void> _submit({bool restore = false}) async {
+    if (_submitting ||
+        !restore && !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    _submitting = true;
+    try {
+      final controller = ref.read(xboardSessionControllerProvider.notifier);
+      final error = ref.read(xboardSessionControllerProvider).error;
+      LoginVerificationResult? verification;
+      if (!restore &&
+          error is XboardApiException &&
+          error.message == 'captcha_required') {
+        final origin = ref.read(accountDomainResolverProvider).current;
+        if (system.isWindows || system.isLinux) {
+          await launchUrl(
+            Uri.parse(origin).resolve('/app#/login'),
+            mode: LaunchMode.externalApplication,
+          );
+          return;
         }
+        final challenge = await globalState.loadingRun(
+          () => ref
+              .read(xboardApiProvider)
+              .loginChallenge(origin)
+              .timeout(const Duration(seconds: 20)),
+          tag: null,
+          title: context.appLocalizations.signIn,
+        );
+        if (!mounted || challenge == null) return;
+        final value = await Navigator.of(context).push<String>(
+          MaterialPageRoute(
+            builder: (_) => LoginVerification(challenge: challenge),
+          ),
+        );
+        if (!mounted || value == null) return;
+        verification = (field: challenge.field, value: value);
       }
+      final authenticated = restore
+          ? await controller.restore()
+          : await controller.login(
+              _emailController.text,
+              _passwordController.text,
+              verification: verification,
+            );
+      if (authenticated) await globalState.startAuthenticatedRuntime();
+    } finally {
+      _submitting = false;
     }
   }
 
@@ -342,6 +396,11 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
                                 )
                               : Text(l10n.signIn),
                         ),
+                        if (state.status == XboardSessionStatus.unavailable)
+                          TextButton(
+                            onPressed: () => _submit(restore: true),
+                            child: Text(l10n.retry),
+                          ),
                         const SizedBox(height: 14),
                         Text(
                           'v${globalState.packageInfo.version}',
@@ -372,13 +431,26 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
   ) {
     if (error == null) return null;
     final l10n = context.appLocalizations;
+    if (error is TimeoutException) return l10n.loginTimedOut;
     if (error is! XboardApiException) {
       return l10n.serviceUnavailable;
     }
     final statusCode = error.statusCode;
-    if (const {400, 401, 403}.contains(statusCode)) {
-      return l10n.invalidCredentials;
+    switch (error.message) {
+      case 'invalid_credentials':
+        return l10n.invalidCredentials;
+      case 'account_suspended':
+        return l10n.loginAccountSuspended;
+      case 'captcha_required':
+        return l10n.loginVerificationRequired;
+      case 'runtime_failed':
+        return l10n.loginRuntimeFailed;
+      case 'revoke_failed':
+        return l10n.loginRevokeFailed;
+      case 'local_cleanup_failed':
+        return l10n.loginCleanupFailed;
     }
+    if (error.isUnauthorized) return l10n.loginSessionExpired;
     final errorHost = error.host?.trim();
     final resolvedHost =
         resolver.state.host ??
@@ -391,29 +463,37 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
     if (failureKind != null) {
       return switch (failureKind) {
         XboardApiFailureKind.noNetwork => l10n.loginErrorNoNetwork,
-        XboardApiFailureKind.dnsLookupFailed =>
-          l10n.loginErrorDnsFailed(hostLabel),
+        XboardApiFailureKind.dnsLookupFailed => l10n.loginErrorDnsFailed(
+          hostLabel,
+        ),
         XboardApiFailureKind.connectionTimeout =>
           l10n.loginErrorConnectionTimeout(hostLabel),
-        XboardApiFailureKind.responseTimeout =>
-          l10n.loginErrorResponseTimeout(hostLabel),
+        XboardApiFailureKind.responseTimeout => l10n.loginErrorResponseTimeout(
+          hostLabel,
+        ),
         XboardApiFailureKind.localProxyFailed => l10n.loginErrorLocalProxy,
         XboardApiFailureKind.connectionRefused =>
           l10n.loginErrorConnectionRefused(hostLabel),
-        XboardApiFailureKind.connectionReset =>
-          l10n.loginErrorConnectionReset(hostLabel),
-        XboardApiFailureKind.sslHandshakeFailed =>
-          l10n.loginErrorSslFailed(hostLabel),
-        XboardApiFailureKind.gatewayBadGateway =>
-          l10n.loginErrorBadGateway(statusCode ?? 502),
+        XboardApiFailureKind.connectionReset => l10n.loginErrorConnectionReset(
+          hostLabel,
+        ),
+        XboardApiFailureKind.sslHandshakeFailed => l10n.loginErrorSslFailed(
+          hostLabel,
+        ),
+        XboardApiFailureKind.gatewayBadGateway => l10n.loginErrorBadGateway(
+          statusCode ?? 502,
+        ),
         XboardApiFailureKind.gatewayUnavailable =>
           l10n.loginErrorGatewayUnavailable(statusCode ?? 503),
-        XboardApiFailureKind.gatewayTimeout =>
-          l10n.loginErrorGatewayTimeout(statusCode ?? 504),
-        XboardApiFailureKind.gatewayError =>
-          l10n.loginErrorGatewayError(statusCode ?? 520),
-        XboardApiFailureKind.serverError =>
-          l10n.loginErrorServerError(statusCode ?? 500),
+        XboardApiFailureKind.gatewayTimeout => l10n.loginErrorGatewayTimeout(
+          statusCode ?? 504,
+        ),
+        XboardApiFailureKind.gatewayError => l10n.loginErrorGatewayError(
+          statusCode ?? 520,
+        ),
+        XboardApiFailureKind.serverError => l10n.loginErrorServerError(
+          statusCode ?? 500,
+        ),
         XboardApiFailureKind.rateLimited => l10n.loginErrorRateLimited,
         XboardApiFailureKind.networkUnavailable => l10n.networkException,
         XboardApiFailureKind.requestFailed => l10n.serviceUnavailable,
@@ -431,8 +511,10 @@ class _XboardLoginViewState extends ConsumerState<XboardLoginView> {
     if (statusCode != null && statusCode >= 500) {
       return l10n.loginErrorServerError(statusCode);
     }
-    if (const {'connection_timeout', 'network_unavailable'}
-        .contains(error.message)) {
+    if (const {
+      'connection_timeout',
+      'network_unavailable',
+    }.contains(error.message)) {
       return l10n.networkException;
     }
     return l10n.serviceUnavailable;
@@ -499,8 +581,7 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
         widget.resolver.state.phase == XboardDomainResolutionPhase.idle) {
       unawaited(widget.resolver.resolve());
     }
-    if (oldWidget.onSettledChanged == null &&
-        widget.onSettledChanged != null) {
+    if (oldWidget.onSettledChanged == null && widget.onSettledChanged != null) {
       widget.onSettledChanged!(_settled);
       if (!_settled &&
           _displayStage >= 2 &&

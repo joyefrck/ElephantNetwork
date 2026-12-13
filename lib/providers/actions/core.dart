@@ -14,7 +14,7 @@ class CoreAction extends _$CoreAction {
     final version = ref.read(versionProvider);
     if (!isInit) {
       final res = await coreController.init(version);
-      commonPrint.log('init result: $res');
+      if (!res) throw StateError('core_init_failed');
     } else {
       await ref.read(proxiesActionProvider.notifier).updateGroups();
       await ref.read(providersProvider.notifier).syncProviders();
@@ -36,12 +36,18 @@ class CoreAction extends _$CoreAction {
   Future<void> startCore() async {
     ref.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
     try {
-      await coreController.start();
+      await LegacyUpgradeCleaner.run().timeout(const Duration(seconds: 10));
+      final result = await coreController.start().timeout(
+        const Duration(seconds: 20),
+      );
+      if (result.outcome == CoreLifecycleOutcome.superseded) {
+        throw StateError('core_start_superseded');
+      }
       ref.read(coreStatusProvider.notifier).value = CoreStatus.connected;
       await initCore();
     } catch (error) {
       ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
-      globalState.showNotifier(error.toString());
+      rethrow;
     }
   }
 

@@ -46,6 +46,14 @@ void main() {
     await crashes.close();
   });
 
+  test('idle cleanup does not send desktop RPCs', () async {
+    when(() => lifecycle.state).thenReturn(const DesktopCoreIdle());
+    expect(await service.stopListener(), isTrue);
+    await service.resetTraffic();
+    expect(await service.clearEffect(-1), 'invalid profile id');
+    verifyZeroInteractions(rpcClient);
+  });
+
   test(
     'delegates lifecycle commands without owning platform details',
     () async {

@@ -34,6 +34,19 @@ abstract interface class XboardTransport {
   });
 }
 
+String _bareToken(String value) {
+  final token = value.trim().replaceFirst(
+    RegExp(r'^(?:bearer\s+)+', caseSensitive: false),
+    '',
+  );
+  if (token.isEmpty ||
+      token.toLowerCase() == 'bearer' ||
+      token.contains(RegExp(r'\s'))) {
+    throw const XboardApiException(message: 'invalid_token');
+  }
+  return token;
+}
+
 class DioXboardTransport implements XboardTransport {
   DioXboardTransport({
     String? baseUrl,
@@ -59,9 +72,6 @@ class DioXboardTransport implements XboardTransport {
   final Dio _dio;
   final XboardDomainResolver _domainResolver;
   final XboardNetworkConnectivityCheck _hasNetworkConnection;
-  Uri? _websiteBaseUri;
-
-  Uri? get websiteBaseUri => _websiteBaseUri;
 
   @override
   Future<Object?> request(
@@ -70,57 +80,39 @@ class DioXboardTransport implements XboardTransport {
     String? token,
     Map<String, Object?>? data,
   }) async {
-    _dio.options.baseUrl = await _domainResolver.resolve();
-    Response<Object?> response;
-    try {
-      response = await _send(method, path, token: token, data: data);
-    } on DioException catch (error) {
-      if (!_canRetry(method, path, error)) {
-        throw await _apiException(error);
-      }
-      final previous = _dio.options.baseUrl;
-      final next = await _domainResolver.resolve(
-        force: true,
-        excludedBaseUrls: {previous},
-      );
-      if (next == previous) throw await _apiException(error);
-      _dio.options.baseUrl = next;
+    var base = await _domainResolver.resolve();
+    for (var attempt = 0; ; attempt++) {
       try {
-        response = await _send(method, path, token: token, data: data);
-      } on DioException catch (retryError) {
-        throw await _apiException(retryError);
+        final response = await _dio.request<Object?>(
+          Uri.parse(base).resolve(path).toString(),
+          data: data,
+          options: Options(
+            method: method,
+            validateStatus: (code) => code != null && code >= 200 && code < 300,
+            headers: {
+              'Accept': 'application/json',
+              if (token != null) 'Authorization': 'Bearer ${_bareToken(token)}',
+            },
+          ),
+        );
+        if (path == XboardConfig.quickLoginPath) {
+          return (payload: response.data, origin: response.realUri);
+        }
+        return response.data;
+      } on DioException catch (error) {
+        if (attempt != 0 || !_canRetry(method, path, error)) {
+          throw await _apiException(error);
+        }
+        final next = await _domainResolver.resolve(
+          force: true,
+          excludedBaseUrls: {base},
+        );
+        if (next == base || !_domainResolver.healthyBaseUrls.contains(next)) {
+          throw await _apiException(error);
+        }
+        base = next;
       }
     }
-    final statusCode = response.statusCode ?? 0;
-    if (statusCode < 200 || statusCode >= 300) {
-      final host = response.requestOptions.uri.host.isNotEmpty
-          ? response.requestOptions.uri.host
-          : Uri.tryParse(_dio.options.baseUrl)?.host;
-      throw _statusCodeException(statusCode, host: host);
-    }
-    if (path == XboardConfig.quickLoginPath) {
-      _websiteBaseUri = response.realUri;
-    }
-    return response.data;
-  }
-
-  Future<Response<Object?>> _send(
-    String method,
-    String path, {
-    String? token,
-    Map<String, Object?>? data,
-  }) {
-    return _dio.request<Object?>(
-      path,
-      data: data,
-      options: Options(
-        method: method,
-        headers: {
-          'Accept': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token',
-        },
-      ),
-    );
   }
 
   bool _isSafeRetry(String method) {
@@ -128,16 +120,33 @@ class DioXboardTransport implements XboardTransport {
   }
 
   bool _canRetry(String method, String path, DioException error) {
-    if (error.response != null) return false;
+    final code = error.response?.statusCode;
+    if (code != null) {
+      return _isSafeRetry(method) &&
+          (const {502, 503, 504}.contains(code) ||
+              code >= 520 && code <= 526 ||
+              (code == 401 || code == 403) &&
+                  !_isSessionRejection(error.response?.data));
+    }
+    if (error.type == DioExceptionType.cancel) return false;
     if (_isSafeRetry(method)) return true;
     if (method.toUpperCase() != 'POST' || path != XboardConfig.loginPath) {
       return false;
     }
+    if (_isConnectionResetError(error.error)) return false;
     return const {
       DioExceptionType.connectionTimeout,
       DioExceptionType.connectionError,
       DioExceptionType.badCertificate,
     }.contains(error.type);
+  }
+
+  bool _isSessionRejection(Object? data) {
+    if (data is! Map || data['status'] != 'fail') return false;
+    return RegExp(
+      r'未登[录陸陆]|登[录陸陆].*过期|封禁|unauthenticated|not logged in|login expired|suspended|banned',
+      caseSensitive: false,
+    ).hasMatch(data['message']?.toString() ?? '');
   }
 
   Future<XboardApiException> _apiException(DioException error) async {
@@ -147,6 +156,57 @@ class DioXboardTransport implements XboardTransport {
         : Uri.tryParse(_dio.options.baseUrl)?.host;
     final statusCode = error.response?.statusCode;
     if (statusCode != null) {
+      final body = error.response?.data;
+      final message = body is Map ? body['message']?.toString() ?? '' : '';
+      if (statusCode == 403 &&
+          _isSessionRejection(body) &&
+          RegExp(
+            '封禁|banned|suspended',
+            caseSensitive: false,
+          ).hasMatch(message)) {
+        return XboardApiException(
+          statusCode: statusCode,
+          message: 'account_suspended',
+          host: host,
+        );
+      }
+      if (error.requestOptions.uri.path == XboardConfig.loginPath &&
+          statusCode != 429 &&
+          statusCode < 500) {
+        String? reason;
+        if (RegExp(
+          'captcha|turnstile|验证码|驗證碼|人机|invalid code',
+          caseSensitive: false,
+        ).hasMatch(message)) {
+          reason = 'captcha_required';
+        } else if (RegExp(
+          'suspended|banned|封禁|禁用|停止使用',
+          caseSensitive: false,
+        ).hasMatch(message)) {
+          reason = 'account_suspended';
+        } else if (RegExp(
+          'incorrect email or password|invalid credentials|邮箱或密码|郵箱或密碼',
+          caseSensitive: false,
+        ).hasMatch(message)) {
+          reason = 'invalid_credentials';
+        }
+        if (reason != null) {
+          return XboardApiException(
+            statusCode: statusCode,
+            host: host,
+            message: reason,
+          );
+        }
+      }
+      if ((statusCode == 401 || statusCode == 403) &&
+          !_isSessionRejection(body)) {
+        return XboardApiException(
+          statusCode: statusCode,
+          host: host,
+          message: 'gateway_denied',
+          failureKind: XboardApiFailureKind.gatewayError,
+        );
+      }
       return _statusCodeException(statusCode, host: host);
     }
     final underlying = error.error;
@@ -358,8 +418,8 @@ class DioXboardTransport implements XboardTransport {
   (int?, String) _socketDetails(Object? error) {
     if (error is SocketException) {
       final code = error.osError?.errorCode;
-      final text =
-          '${error.message} ${error.osError?.message ?? ''}'.toLowerCase();
+      final text = '${error.message} ${error.osError?.message ?? ''}'
+          .toLowerCase();
       return (code, text);
     }
     if (error is HttpException) {
@@ -369,24 +429,91 @@ class DioXboardTransport implements XboardTransport {
   }
 }
 
+typedef LoginVerificationResult = ({String field, String value});
+
+class LoginChallenge {
+  const LoginChallenge._(this.field, this.siteKey, this.origin);
+  final String field;
+  final String siteKey;
+  final String origin;
+}
+
 class XboardApi {
   XboardApi({XboardTransport? transport})
     : _transport = transport ?? DioXboardTransport();
 
   final XboardTransport _transport;
 
-  Future<String> login(String email, String password) async {
+  Future<LoginChallenge> loginChallenge(String origin) async {
+    final config = _dataMap(
+      await _transport.request('GET', '/api/v1/guest/comm/config'),
+    );
+    final (key, field) = switch (config['captcha_type']) {
+      'turnstile' => ('turnstile_site_key', 'turnstile_token'),
+      'recaptcha-v3' => ('recaptcha_v3_site_key', 'recaptcha_v3_token'),
+      'recaptcha' => ('recaptcha_site_key', 'recaptcha_data'),
+      _ => throw const XboardApiException(message: 'invalid_captcha'),
+    };
+    final site = config[key];
+    if (site is! String ||
+        !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(site) ||
+        Uri.parse(origin).scheme != 'https') {
+      throw const XboardApiException(message: 'invalid_captcha');
+    }
+    return LoginChallenge._(field, site, '${Uri.parse(origin).origin}/');
+  }
+
+  Future<String> login(
+    String email,
+    String password, {
+    LoginVerificationResult? verification,
+  }) async {
     final payload = await _transport.request(
       'POST',
       XboardConfig.loginPath,
-      data: {'email': email.trim(), 'password': password},
+      data: {
+        'email': email.trim(),
+        'password': password,
+        if (verification != null &&
+            const {
+              'turnstile_token',
+              'recaptcha_data',
+              'recaptcha_v3_token',
+            }.contains(verification.field))
+          verification.field: verification.value,
+      },
     );
     final data = _dataMap(payload);
     final token = data['auth_data'] as String?;
     if (token == null || token.trim().isEmpty) {
       throw const XboardApiException(message: 'missing_auth_data');
     }
-    return token;
+    return _bareToken(token);
+  }
+
+  Future<void> revokeCurrentSession(String token) async {
+    final sessions = _data(
+      await _transport.request('GET', XboardConfig.sessionsPath, token: token),
+    );
+    final current = sessions is List
+        ? sessions
+              .whereType<Map>()
+              .where((entry) => entry['is_current'] == true)
+              .singleOrNull
+        : null;
+    final id = int.tryParse(current?['id']?.toString() ?? '');
+    if (id == null || id <= 0) {
+      throw const XboardApiException(message: 'unknown_session');
+    }
+    final result = await _transport.request(
+      'POST',
+      XboardConfig.revokeSessionPath,
+      token: token,
+      data: {'session_id': id},
+    );
+    if (_data(result) != true) {
+      throw const XboardApiException(message: 'revoke_failed');
+    }
   }
 
   Future<XboardAccount> account(String token) async {
@@ -395,7 +522,13 @@ class XboardApi {
       XboardConfig.userInfoPath,
       token: token,
     );
-    return XboardAccount.fromJson(_dataMap(payload));
+    final data = _dataMap(payload);
+    final email = data['email'];
+    if (email is! String ||
+        !RegExp(r'^[^@\s]+@[^@\s]+$').hasMatch(email.trim())) {
+      throw const XboardApiException(message: 'invalid_account');
+    }
+    return XboardAccount.fromJson({...data, 'email': email.trim()});
   }
 
   Future<Uri> managedSubscription(String token) async {
@@ -422,7 +555,8 @@ class XboardApi {
       token: token,
       data: {'redirect': redirect},
     );
-    final value = _data(payload);
+    final result = payload is ({Object? payload, Uri origin}) ? payload : null;
+    final value = _data(result == null ? payload : result.payload);
     if (value is! String) {
       throw const XboardApiException(message: 'missing_quick_login_url');
     }
@@ -430,10 +564,7 @@ class XboardApi {
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const XboardApiException(message: 'invalid_quick_login_url');
     }
-    final transport = _transport;
-    final baseUri = transport is DioXboardTransport
-        ? transport.websiteBaseUri
-        : null;
+    final baseUri = result?.origin;
     if (baseUri != null &&
         (baseUri.scheme != 'https' || baseUri.host.isEmpty)) {
       throw const XboardApiException(message: 'invalid_quick_login_url');
@@ -479,7 +610,9 @@ class XboardApiException implements Exception {
   final XboardApiFailureKind? failureKind;
   final String? host;
 
-  bool get isUnauthorized => statusCode == 401 || statusCode == 403;
+  bool get isUnauthorized =>
+      (statusCode == 401 || statusCode == 403) &&
+      (message == 'request_failed' || message == 'account_suspended');
 
   @override
   String toString() =>

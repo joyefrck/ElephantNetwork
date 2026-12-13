@@ -228,7 +228,7 @@ final class XboardSessionControllerProvider
 }
 
 String _$xboardSessionControllerHash() =>
-    r'49c784f0347b776de0e7df40d42dcaa62903746c';
+    r'faafa30d42e1e7940ec14ec09fdee8d8a8db03a7';
 
 abstract class _$XboardSessionController extends $Notifier<XboardSessionState> {
   XboardSessionState build();

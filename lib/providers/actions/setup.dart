@@ -91,9 +91,14 @@ class SetupAction extends _$SetupAction {
       return;
     }
     commonPrint.log('init status');
-    _startTime = await serviceStartTime();
+    final intent = _latestRunRequest;
+    final startTime = await serviceStartTime();
+    if (intent != _latestRunRequest) return;
+    _startTime = startTime;
     if (_isRunning) {
-      globalState.lastConfigMd5 = await preferences.getAppliedConfigMd5();
+      final md5 = await preferences.getAppliedConfigMd5();
+      if (intent != _latestRunRequest) return;
+      globalState.lastConfigMd5 = md5;
       await _run(true, initialize: true, resume: true);
     } else if (ref.read(appSettingProvider).autoRun) {
       await setRunning(true, initialize: true);
@@ -530,7 +535,19 @@ class SetupAction extends _$SetupAction {
     FutureOr Function()? onUpdated,
   }) async {
     var profile = ref.read(currentProfileProvider);
-    final nextProfile = await profile?.checkAndUpdateAndCopy();
+    final managed = profile?.source == ProfileSource.xboard;
+    final session = managed
+        ? ref.read(xboardSessionControllerProvider).session
+        : null;
+    bool current() =>
+        !managed ||
+        session != null &&
+            session.account.accountId == profile?.ownerAccountId &&
+            ref.read(xboardSessionControllerProvider).session?.token ==
+                session.token &&
+            ref.read(currentProfileIdProvider) == profile?.id;
+    if (!current()) return _SetupTaskResult.failed;
+    final nextProfile = managed ? null : await profile?.checkAndUpdateAndCopy();
     if (nextProfile != null) {
       profile = nextProfile;
       ref.read(profilesProvider.notifier).put(nextProfile);
@@ -552,6 +569,7 @@ class SetupAction extends _$SetupAction {
       patchConfig: realPatchConfig,
       onCompiled: (value) => compiled = value,
     );
+    if (!current()) return _SetupTaskResult.failed;
     final yamlString = vm2.a;
     final yamlMd5 = vm2.b;
     if (yamlMd5 == globalState.lastConfigMd5 && force == false) {
@@ -567,7 +585,9 @@ class SetupAction extends _$SetupAction {
         profile?.id == _appliedProfileId &&
         supportsRuntimeConfig(built.runtimeConfig)) {
       final applied = await globalState.safeRun(() async {
+        if (!current()) return false;
         final message = await applyRuntimeSections(built.runtimeConfig);
+        if (!current()) return false;
         if (message.isNotEmpty) throw StateError(message);
         await writeRuntimeProfile(yamlString, yamlMd5);
         globalState.lastConfigMd5 = yamlMd5;
@@ -587,7 +607,9 @@ class SetupAction extends _$SetupAction {
     final applied = await globalState.loadingRun(
       () async {
         final configFilePath = await appPath.configFilePath;
+        if (!current()) return false;
         await File(configFilePath).safeWriteAsString(yamlString);
+        if (!current()) return false;
         final String message;
         try {
           message = await coreController.setupConfig(
@@ -602,6 +624,7 @@ class SetupAction extends _$SetupAction {
           if (effectiveTunEnable) _fallbackToSystemProxy();
           throw message;
         }
+        if (!current()) return false;
         globalState.lastConfigMd5 = yamlMd5;
         _appliedStructureMd5 = compiled?.structureMd5;
         _appliedProfileId = profile?.id;

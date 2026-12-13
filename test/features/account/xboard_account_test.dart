@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:fl_clash/common/http.dart';
+import 'package:fl_clash/state.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/features/account/account.dart';
@@ -9,6 +13,454 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 void main() {
+  group('session recovery', () {
+    const email = 'a@example.invalid';
+    const ok = {
+      'data': {'email': email},
+    };
+    const forbidden = XboardApiException(statusCode: 403);
+    late XboardSessionStore store;
+    late _FakeManagedProfileGateway gateway;
+    late _FakeTransport transport;
+    XboardSessionCoordinator create({
+      XboardApi? api,
+      Future<String> Function()? resolve,
+    }) => XboardSessionCoordinator(
+      store: store,
+      api: api ?? XboardApi(transport: transport),
+      managedProfile: gateway,
+      resolveDomain: resolve,
+    );
+    setUp(() async {
+      store = XboardSessionStore(
+        secureStore: _MemorySecureStore(),
+        legacyStore: _MemoryLegacyStore(null),
+      );
+      await store.saveSession('fixture', email);
+      gateway = _FakeManagedProfileGateway();
+      transport = _FakeTransport({
+        XboardConfig.userInfoPath: ok,
+        XboardConfig.loginPath: {
+          'data': {'auth_data': 'fixture'},
+        },
+      });
+    });
+    test('subscription rejection requires identity confirmation', () async {
+      final c = create();
+      expect(await c.restore(), true);
+      transport.responses[XboardConfig.subscribeInfoPath] = forbidden;
+      expect(await c.syncManagedProfile(maxRetries: 3), false);
+      expect(c.state.isAuthenticated, true);
+      expect(gateway.removed, false);
+      expect(await store.readToken(), isNotNull);
+      transport.responses[XboardConfig.userInfoPath] = forbidden;
+      await c.syncManagedProfile();
+      expect(c.state.isAuthenticated, false);
+      expect(gateway.removed, true);
+    });
+    test(
+      'business 403 clears session but an unrelated denial keeps it',
+      () async {
+        final resolver = XboardDomainResolver(
+          transport: _FakeDomainTransport(config: {}, healthyHosts: {}),
+          store: _MemoryDomainStore(),
+          hasNetworkConnection: () async => true,
+        );
+        var message = 'Request blocked';
+        final dio = Dio()
+          ..httpClientAdapter = _ResponseAdapter(
+            (_) => _jsonResponse({
+              'status': 'fail',
+              'message': message,
+            }, status: 403),
+          );
+        final c = create(
+          api: XboardApi(
+            transport: DioXboardTransport(dio: dio, domainResolver: resolver),
+          ),
+        );
+        expect(await c.restore(), isFalse);
+        expect(c.state.status, XboardSessionStatus.unavailable);
+        expect(await store.readToken(), isNotNull);
+        message = '未登录或登陆已过期';
+        expect(await c.restore(), isFalse);
+        expect(c.state.status, XboardSessionStatus.unauthenticated);
+        expect(await store.readToken(), isNull);
+        expect(gateway.removed, isTrue);
+      },
+    );
+
+    test(
+      'revocation rejects ambiguous sessions and never targets a different device',
+      () async {
+        final c = create();
+        expect(await c.restore(), isTrue);
+        transport.responses[XboardConfig.sessionsPath] = {
+          'data': [
+            {'id': '11', 'is_current': true},
+            {'id': '22', 'is_current': true},
+          ],
+        };
+        await c.logout();
+        expect(
+          transport.requests.where(
+            (r) => r.path == XboardConfig.revokeSessionPath,
+          ),
+          isEmpty,
+        );
+        expect(await store.readToken(), isNull);
+        expect((c.state.error as XboardApiException).message, 'revoke_failed');
+      },
+    );
+
+    test('runtime failure retains the session for startup retry', () async {
+      final c = create();
+      expect(await c.restore(), isTrue);
+      c.runtimeFailed('stale');
+      expect(c.state.isAuthenticated, isTrue);
+      c.runtimeFailed('fixture');
+      expect(c.state.status, XboardSessionStatus.unavailable);
+      expect(await store.readToken(), 'fixture');
+      expect(await c.restore(), isTrue);
+      expect(gateway.removed, isFalse);
+    });
+
+    test('account mismatch cannot replace a saved session', () async {
+      final c = create();
+      transport.responses[XboardConfig.loginPath] = {
+        'data': {'auth_data': 'other'},
+      };
+      expect(await c.login('other@example.invalid', 'fixture'), isFalse);
+      expect(c.state.isAuthenticated, isFalse);
+      expect(await store.readToken(), 'fixture');
+      expect(await store.readEmail(), email);
+    });
+
+    test(
+      'login distinguishes captcha, suspended account and incorrect password without retrying server errors',
+      () async {
+        final resolver = XboardDomainResolver(
+          transport: _FakeDomainTransport(config: {}, healthyHosts: {}),
+          store: _MemoryDomainStore(),
+          hasNetworkConnection: () async => true,
+        );
+        for (final item in [
+          ('验证码有误', 400, 'captcha_required'),
+          ('该账户已被停止使用', 400, 'account_suspended'),
+          ('Incorrect email or password', 400, 'invalid_credentials'),
+          ('unknown', 400, 'request_failed'),
+          ('Busy', 502, 'server_unavailable'),
+        ]) {
+          var calls = 0;
+          final dio = Dio()
+            ..httpClientAdapter = _ResponseAdapter((_) {
+              calls++;
+              return _jsonResponse({
+                'status': 'fail',
+                'message': item.$1,
+              }, status: item.$2);
+            });
+          final api = XboardApi(
+            transport: DioXboardTransport(dio: dio, domainResolver: resolver),
+          );
+          await expectLater(
+            api.login(email, 'fixture'),
+            throwsA(
+              isA<XboardApiException>().having(
+                (e) => e.message,
+                'reason',
+                item.$3,
+              ),
+            ),
+          );
+          expect(calls, 1);
+        }
+      },
+    );
+
+    test(
+      'interactive challenge result is sent only in the configured field',
+      () async {
+        final api = XboardApi(transport: transport);
+        for (final scheme in [
+          ('turnstile', 'turnstile_site_key', 'turnstile_token'),
+          ('recaptcha', 'recaptcha_site_key', 'recaptcha_data'),
+          ('recaptcha-v3', 'recaptcha_v3_site_key', 'recaptcha_v3_token'),
+        ]) {
+          transport.responses['/api/v1/guest/comm/config'] = {
+            'data': {'captcha_type': scheme.$1, scheme.$2: 'public-fixture'},
+          };
+          final challenge = await api.loginChallenge('https://fixture.invalid');
+          await api.login(
+            email,
+            'fixture',
+            verification: (field: challenge.field, value: 'test-response'),
+          );
+          expect(transport.requests.last.data, {
+            'email': email,
+            'password': 'fixture',
+            scheme.$3: 'test-response',
+          });
+        }
+      },
+    );
+
+    test(
+      'logs discard URL credentials, paths, fragments, cookies and JSON secrets',
+      () {
+        for (final value in [
+          'https://marker@foo.invalid/s/marker?x=marker#/login?verify=marker',
+          'Authorization: Bearer Bearer marker',
+          '{"password":"two words marker"}',
+          'cookie: session=marker',
+          'https://example.invalid/app#/login?verify=marker',
+        ]) {
+          expect(XboardRedaction.text(value), isNot(contains('marker')));
+        }
+      },
+    );
+    test('logout guard survives failed deletion and restart', () async {
+      SharedPreferences.setMockInitialValues({});
+      final secure = _BrokenDelete();
+      store = XboardSessionStore(secureStore: secure);
+      await store.saveSession('fixture', email);
+      final c = create();
+      await c.restore();
+      await c.logout();
+      expect(c.state.isAuthenticated, false);
+      expect(c.state.error, isA<XboardApiException>());
+      store = XboardSessionStore(secureStore: secure);
+      expect(await create().restore(), false);
+    });
+    test(
+      'failed account switch preserves previous credential and email',
+      () async {
+        final c = create();
+        transport.responses[XboardConfig.userInfoPath] =
+            const XboardApiException(statusCode: 503);
+        expect(await c.restore(), false);
+        expect(c.state.error, isNotNull);
+        transport.responses[XboardConfig.loginPath] = const XboardApiException(
+          statusCode: 400,
+        );
+        expect(await c.login('b@example.invalid', 'fixture'), false);
+        expect(await store.readEmail(), email);
+        expect(await store.readToken(), 'fixture');
+        transport.responses[XboardConfig.userInfoPath] = ok;
+        final next = create();
+        expect(await next.restore(), true);
+        expect(next.state.session!.account.email, email);
+        expect(await store.readEmail(), email);
+      },
+    );
+    test('restore fails closed on missing identity', () async {
+      transport.responses[XboardConfig.userInfoPath] = {
+        'data': <String, dynamic>{},
+      };
+      final c = create();
+      expect(await c.restore(), false);
+      expect(c.state.session, isNull);
+    });
+    test('two simultaneous submissions send one login', () async {
+      final c = create();
+      await Future.wait([c.login(email, 'fixture'), c.login(email, 'fixture')]);
+      expect(
+        transport.requests
+            .where((r) => r.path == XboardConfig.loginPath)
+            .length,
+        1,
+      );
+    });
+    testWidgets('logout cancels pending preparation', (tester) async {
+      final slow = _SlowPrepare();
+      gateway = slow;
+      final c = create();
+      await c.restore();
+      slow.hang = true;
+      final sync = c.syncManagedProfile();
+      await tester.pump();
+      var done = false;
+      final logout = c.logout().then((_) {
+        done = true;
+      });
+      await tester.pump(const Duration(minutes: 2));
+      expect(done, true);
+      expect(c.state.isAuthenticated, false);
+      slow.pending.complete();
+      await sync;
+      await logout;
+    });
+    testWidgets('unresponsive resolver times out and cannot reactivate', (
+      tester,
+    ) async {
+      final gate = Completer<String>();
+      final c = create(resolve: () => gate.future);
+      final task = c.restore();
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 2));
+      expect(c.state.status, XboardSessionStatus.unavailable);
+      gate.complete('https://fixture.invalid');
+      expect(await task, false);
+      expect(c.state.isAuthenticated, false);
+    });
+    test('gateway HTML 403 preserves credentials for retry', () async {
+      final resolver = XboardDomainResolver(
+        transport: _FakeDomainTransport(config: {}, healthyHosts: {}),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500))
+        ..httpClientAdapter = _ResponseAdapter(
+          (o) => ResponseBody.fromString(
+            '<html>Denied</html>',
+            403,
+            headers: {
+              'content-type': ['text/html'],
+            },
+          ),
+        );
+      final c = create(
+        api: XboardApi(
+          transport: DioXboardTransport(dio: dio, domainResolver: resolver),
+        ),
+      );
+      expect(await c.restore(), false);
+      expect(await store.readToken(), isNotNull);
+      expect(gateway.removed, false);
+    });
+    test('authorization has exactly one bearer prefix', () async {
+      final resolver = XboardDomainResolver(
+        transport: _FakeDomainTransport(config: {}, healthyHosts: {}),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      String? header;
+      final dio = Dio()
+        ..httpClientAdapter = _ResponseAdapter((o) {
+          if (o.uri.path == XboardConfig.loginPath) {
+            return _jsonResponse({
+              'data': {'auth_data': 'Bearer fixture'},
+            });
+          }
+          header = o.headers['Authorization'] as String?;
+          return _jsonResponse(ok);
+        });
+      final c = create(
+        api: XboardApi(
+          transport: DioXboardTransport(dio: dio, domainResolver: resolver),
+        ),
+      );
+      expect(await c.login(email, 'fixture'), true);
+      expect(header, 'Bearer fixture');
+    });
+    test('login joins forced domain detection', () async {
+      final gate = Completer<bool>();
+      var second = false;
+      final resolver = XboardDomainResolver(
+        transport: _AsyncProbeDomainTransport(
+          config: {
+            'domains': [
+              {'url': 'https://first.invalid'},
+              {'url': 'https://second.invalid'},
+            ],
+          },
+          onProbe: (uri) async => second
+              ? (uri.host == 'second.invalid' ? await gate.future : false)
+              : uri.host == 'first.invalid',
+        ),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      expect(await resolver.resolve(), 'https://first.invalid');
+      second = true;
+      final task = resolver.resolve(force: true);
+      await pumpEventQueue();
+      expect(resolver.state.isResolving, true);
+      final joined = resolver.resolve();
+      gate.complete(true);
+      expect(await joined, 'https://second.invalid');
+      expect(await task, 'https://second.invalid');
+    });
+    test('proxy log does not include subscription path', () {
+      final container = ProviderContainer();
+      globalState.container = container;
+      addTearDown(container.dispose);
+      final previous = debugPrint;
+      var logged = false;
+      try {
+        debugPrint = (message, {wrapWidth}) {
+          logged = message?.contains('fixtureMarker') ?? false;
+        };
+        FlClashHttpOverrides.handleFindProxy(
+          Uri.https('example.invalid', '/s/fixtureMarker'),
+        );
+        expect(logged, false);
+      } finally {
+        debugPrint = previous;
+      }
+    });
+    test('logout revokes only the current device', () async {
+      final c = create();
+      await c.restore();
+      transport.responses[XboardConfig.sessionsPath] = {
+        'data': [
+          {'id': '11', 'is_current': false},
+          {'id': '22', 'is_current': true},
+        ],
+      };
+      transport.responses[XboardConfig.revokeSessionPath] = {'data': true};
+      transport.requests.clear();
+      await c.logout();
+      expect(transport.requests.map((r) => r.path), [
+        XboardConfig.sessionsPath,
+        XboardConfig.revokeSessionPath,
+      ]);
+      expect(transport.requests.last.data, {'session_id': 22});
+      expect(c.state.error, isNull);
+      expect(await store.readToken(), isNull);
+    });
+    test('login isolates profiles before returning', () async {
+      final c = create();
+      await c.login(email, 'fixture');
+      expect(c.state.isAuthenticated, true);
+      expect(gateway.preparedAccount?.accountId, email);
+    });
+    test('account GET uses healthy backup after 502', () async {
+      final resolver = XboardDomainResolver(
+        transport: _FakeDomainTransport(
+          config: {
+            'domains': [
+              {'url': 'https://first.invalid'},
+              {'url': 'https://second.invalid'},
+            ],
+          },
+          healthyHosts: {'first.invalid', 'second.invalid'},
+        ),
+        store: _MemoryDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      await resolver.resolve();
+      await pumpEventQueue();
+      expect(resolver.healthyBaseUrls.length, 2);
+      final requests = <String>[];
+      final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500))
+        ..httpClientAdapter = _ResponseAdapter((o) {
+          requests.add(o.uri.host);
+          if (requests.length == 1) return ResponseBody.fromString('Busy', 502);
+          return _jsonResponse(ok);
+        });
+      final c = create(
+        api: XboardApi(
+          transport: DioXboardTransport(dio: dio, domainResolver: resolver),
+        ),
+      );
+      expect(await c.restore(), true);
+      expect(requests.toSet().length, 2);
+      expect(c.state.error, isNull);
+      expect(await store.readToken(), isNotNull);
+    });
+  });
+
   group('XboardApi', () {
     test('logs in and requests account with bearer token', () async {
       final transport = _FakeTransport({
@@ -333,8 +785,7 @@ void main() {
           transport: DioXboardTransport(
             dio: dio,
             domainResolver: resolver(),
-            hasNetworkConnection:
-                hasNetworkConnection ?? () async => true,
+            hasNetworkConnection: hasNetworkConnection ?? () async => true,
           ),
         );
         try {
@@ -430,7 +881,10 @@ void main() {
           ),
         ),
       );
-      expect(localProxyError.failureKind, XboardApiFailureKind.localProxyFailed);
+      expect(
+        localProxyError.failureKind,
+        XboardApiFailureKind.localProxyFailed,
+      );
 
       final refusedError = await captureDioError(
         (options) => DioException(
@@ -916,7 +1370,7 @@ void main() {
       },
     );
 
-    test('secure storage failure opens a clean login entry', () async {
+    test('secure storage failure offers a retry', () async {
       final coordinator = XboardSessionCoordinator(
         api: XboardApi(transport: _FakeTransport(const {})),
         store: XboardSessionStore(
@@ -927,11 +1381,11 @@ void main() {
       );
 
       expect(await coordinator.restore(), isFalse);
-      expect(coordinator.state.status, XboardSessionStatus.unauthenticated);
-      expect(coordinator.state.error, isNull);
+      expect(coordinator.state.status, XboardSessionStatus.unavailable);
+      expect(coordinator.state.error, isNotNull);
     });
 
-    test('session restore network failure opens a clean login entry', () async {
+    test('session restore network failure offers a retry', () async {
       final secure = _MemorySecureStore();
       final store = XboardSessionStore(
         secureStore: secure,
@@ -951,9 +1405,35 @@ void main() {
       );
 
       expect(await coordinator.restore(), isFalse);
-      expect(coordinator.state.status, XboardSessionStatus.unauthenticated);
-      expect(coordinator.state.error, isNull);
+      expect(coordinator.state.status, XboardSessionStatus.unavailable);
+      expect(coordinator.state.error, isNotNull);
       expect(coordinator.state.email, 'owner@example.com');
+    });
+
+    test('rejected restore leaves loading even when stopping fails', () async {
+      final store = XboardSessionStore(
+        secureStore: _MemorySecureStore(),
+        legacyStore: _MemoryLegacyStore(null),
+      );
+      await store.saveSession('stored-token', 'owner@example.com');
+      final coordinator = XboardSessionCoordinator(
+        api: XboardApi(
+          transport: _FakeTransport({
+            XboardConfig.userInfoPath: const XboardApiException(
+              statusCode: 403,
+            ),
+          }),
+        ),
+        store: store,
+        managedProfile: _FailingStopGateway(),
+      );
+
+      expect(await coordinator.restore(), isFalse);
+      expect(coordinator.state.status, XboardSessionStatus.unauthenticated);
+      expect(coordinator.state.email, 'owner@example.com');
+      expect(await store.readToken(), isNull);
+      expect(await coordinator.restore(), isFalse);
+      expect(coordinator.state.status, XboardSessionStatus.unauthenticated);
     });
 
     test('unauthorized refresh clears session and managed profile', () async {
@@ -984,49 +1464,46 @@ void main() {
       expect(coordinator.state.email, 'owner@example.com');
     });
 
-    test(
-      'logout waits for an in-flight profile sync and remains final',
-      () async {
-        final secure = _MemorySecureStore();
-        final store = XboardSessionStore(
-          secureStore: secure,
-          legacyStore: _MemoryLegacyStore(null),
-        );
-        await store.saveToken('stored-token');
-        final gateway = _BlockingManagedProfileGateway();
-        final coordinator = XboardSessionCoordinator(
-          api: XboardApi(
-            transport: _FakeTransport({
-              XboardConfig.userInfoPath: {
-                'data': {'email': 'owner@example.com'},
+    test('logout preempts in-flight profile sync and remains final', () async {
+      final secure = _MemorySecureStore();
+      final store = XboardSessionStore(
+        secureStore: secure,
+        legacyStore: _MemoryLegacyStore(null),
+      );
+      await store.saveToken('stored-token');
+      final gateway = _BlockingManagedProfileGateway();
+      final coordinator = XboardSessionCoordinator(
+        api: XboardApi(
+          transport: _FakeTransport({
+            XboardConfig.userInfoPath: {
+              'data': {'email': 'owner@example.com'},
+            },
+            XboardConfig.subscribeInfoPath: {
+              'data': {
+                'subscribe_url':
+                    'https://example.com/subscribe?token=profile-token',
               },
-              XboardConfig.subscribeInfoPath: {
-                'data': {
-                  'subscribe_url':
-                      'https://example.com/subscribe?token=profile-token',
-                },
-              },
-            }),
-          ),
-          store: store,
-          managedProfile: gateway,
-        );
+            },
+          }),
+        ),
+        store: store,
+        managedProfile: gateway,
+      );
 
-        expect(await coordinator.restore(), isTrue);
-        final sync = coordinator.syncManagedProfile();
-        await gateway.started.future;
-        final logout = coordinator.logout();
-        await Future<void>.delayed(Duration.zero);
-        expect(gateway.removed, isFalse);
-        gateway.release.complete();
+      expect(await coordinator.restore(), isTrue);
+      final sync = coordinator.syncManagedProfile();
+      await gateway.started.future;
+      final logout = coordinator.logout();
+      await Future<void>.delayed(Duration.zero);
+      expect(gateway.removed, isTrue);
+      gateway.release.complete();
 
-        expect(await sync, isTrue);
-        await logout;
-        expect(coordinator.state.status, XboardSessionStatus.unauthenticated);
-        expect(gateway.removed, isTrue);
-        expect(secure.values, isEmpty);
-      },
-    );
+      expect(await sync, isFalse);
+      await logout;
+      expect(coordinator.state.status, XboardSessionStatus.unauthenticated);
+      expect(gateway.removed, isTrue);
+      expect(secure.values, isEmpty);
+    });
 
     test(
       'logout cancels active sync and aborts remaining retry loops immediately',
@@ -1220,33 +1697,36 @@ void main() {
       expect(resolver.state.host, 'primary.example.com');
     });
 
-    test('emits offline when connectivity is absent and recovers later', () async {
-      var connected = false;
-      final resolver = XboardDomainResolver(
-        transport: _FakeDomainTransport(
-          config: {
-            'domains': [
-              {
-                'url': 'https://primary.example.com',
-                'weight': 10,
-                'enabled': true,
-              },
-            ],
-          },
-          healthyHosts: {'primary.example.com'},
-        ),
-        store: _MemoryDomainStore('https://cached.example.com'),
-        hasNetworkConnection: () async => connected,
-        retryCooldown: Duration.zero,
-      );
+    test(
+      'emits offline when connectivity is absent and recovers later',
+      () async {
+        var connected = false;
+        final resolver = XboardDomainResolver(
+          transport: _FakeDomainTransport(
+            config: {
+              'domains': [
+                {
+                  'url': 'https://primary.example.com',
+                  'weight': 10,
+                  'enabled': true,
+                },
+              ],
+            },
+            healthyHosts: {'primary.example.com'},
+          ),
+          store: _MemoryDomainStore('https://cached.example.com'),
+          hasNetworkConnection: () async => connected,
+          retryCooldown: Duration.zero,
+        );
 
-      expect(await resolver.resolve(), 'https://cached.example.com');
-      expect(resolver.state.phase, XboardDomainResolutionPhase.offline);
+        expect(await resolver.resolve(), 'https://cached.example.com');
+        expect(resolver.state.phase, XboardDomainResolutionPhase.offline);
 
-      connected = true;
-      expect(await resolver.resolve(), 'https://primary.example.com');
-      expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
-    });
+        connected = true;
+        expect(await resolver.resolve(), 'https://primary.example.com');
+        expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
+      },
+    );
 
     test(
       'tracks unhealthy hosts and respects retryCooldown unless forced',
@@ -1349,10 +1829,7 @@ void main() {
           hasNetworkConnection: () async => true,
         );
 
-        expect(
-          await resolverWithSeeds.resolve(),
-          'https://dx.elephant111.org',
-        );
+        expect(await resolverWithSeeds.resolve(), 'https://dx.elephant111.org');
         expect(
           resolverWithSeeds.state.phase,
           XboardDomainResolutionPhase.selected,
@@ -1385,10 +1862,7 @@ void main() {
           hasNetworkConnection: () async => true,
         );
 
-        expect(
-          await cachedResolver.resolve(),
-          'https://custom-b.example.com',
-        );
+        expect(await cachedResolver.resolve(), 'https://custom-b.example.com');
         expect(cachedStore.candidates, hasLength(2));
 
         failConfig = true;
@@ -1630,6 +2104,13 @@ XboardSessionCoordinator _authenticatedCoordinator(
   );
 }
 
+class _FailingStopGateway extends _FakeManagedProfileGateway {
+  @override
+  Future<void> stopAndRemove() async {
+    throw TimeoutException('listenerStop');
+  }
+}
+
 class _ThrowingManagedProfileGateway extends _FakeManagedProfileGateway {
   @override
   Future<void> reconcile(Uri subscription, XboardAccount account) {
@@ -1812,10 +2293,10 @@ class _MemoryCandidatesDomainStore
   }
 }
 
-ResponseBody _jsonResponse(Map<String, Object?> body) {
+ResponseBody _jsonResponse(Map<String, Object?> body, {int status = 200}) {
   return ResponseBody.fromString(
     jsonEncode(body),
-    200,
+    status,
     headers: {
       Headers.contentTypeHeader: ['application/json'],
     },
@@ -1840,4 +2321,23 @@ final class _ResponseAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class _BrokenDelete extends _MemorySecureStore {
+  @override
+  Future<void> write(String key, String value) async {
+    if (value.isEmpty) throw StateError('write failed');
+    await super.write(key, value);
+  }
+
+  @override
+  Future<void> delete(String key) async => throw StateError('unavailable');
+}
+
+class _SlowPrepare extends _FakeManagedProfileGateway {
+  bool hang = false;
+  final pending = Completer<void>();
+  @override
+  Future<void> prepare(XboardAccount account) =>
+      hang ? pending.future : Future.value();
 }

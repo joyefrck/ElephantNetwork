@@ -43,104 +43,136 @@ class XboardSessionCoordinator {
   final Future<void> Function(Duration delay) _retryDelay;
   final void Function()? _onCancelSync;
   Future<void> _pending = Future.value();
-  int _logoutEpoch = 0;
+  Future<bool>? _loginPending;
+  int _generation = 0;
+  _SessionOperation? _active;
 
   XboardSessionState state = const XboardSessionState.loading();
 
-  Future<bool> restore() => _serialized(_restore);
-
-  Future<bool> _restore() async {
+  Future<bool> restore() => _run((op) async {
     _setState(const XboardSessionState.loading());
-    String? email;
-    String? token;
-    try {
-      email = await _store.readEmail();
-      token = await _store.readToken();
-    } catch (_) {
+    final email = await op.wait(_store.readEmail());
+    _setState(XboardSessionState.loading(email: email));
+    final token = await op.wait(_store.readToken());
+    if (token == null || token.isEmpty) {
       _setUnauthenticated();
       return false;
     }
-    if (token == null || token.isEmpty) {
-      _setState(
-        XboardSessionState(
-          status: XboardSessionStatus.unauthenticated,
-          email: email,
-        ),
-      );
-      return false;
-    }
-    _setState(XboardSessionState.loading(email: email));
-    try {
-      await _resolveDomain?.call();
-    } catch (_) {}
-    return _activate(token, persist: false, exposeFailure: false);
-  }
+    if (_resolveDomain != null) await op.wait(_resolveDomain());
+    return _activate(op, token);
+  });
 
-  Future<bool> login(String email, String password) {
-    return _serialized(() => _login(email, password));
-  }
-
-  Future<bool> _login(String email, String password) async {
-    _setState(XboardSessionState.authenticating(email.trim()));
-    try {
-      await _store.saveEmail(email);
-      final token = await _api.login(email, password);
-      return await _activate(token, persist: true);
-    } catch (error) {
-      _setUnauthenticated(error);
-      return false;
-    }
-  }
-
-  Future<bool> refresh() => _serialized(_refresh);
-
-  Future<bool> _refresh() async {
-    final session = state.session;
-    if (session == null) return false;
-    return _activate(session.token, persist: false, keepSessionOnFailure: true);
-  }
-
-  Future<bool> syncManagedProfile({int maxRetries = 0}) {
-    return _serialized(
-      () => _syncManagedProfile(maxRetries: maxRetries.clamp(0, 3)),
-    );
-  }
-
-  Future<bool> _syncManagedProfile({required int maxRetries}) async {
-    final session = state.session;
-    if (session == null) return false;
-    final epoch = _logoutEpoch;
-    Object? lastError;
-    for (var attempt = 0; attempt <= maxRetries; attempt++) {
-      if (epoch != _logoutEpoch) return false;
+  Future<bool> login(
+    String email,
+    String password, {
+    LoginVerificationResult? verification,
+  }) {
+    if (_loginPending != null) return _loginPending!;
+    final address = email.trim();
+    final request = _run((op) async {
+      _setState(XboardSessionState.authenticating(address));
+      final previous = await op.wait(_store.readToken());
+      if (previous == null) await op.wait(_store.saveEmail(address));
+      String token;
       try {
-        await _managedProfile.prepare(session.account);
-        if (epoch != _logoutEpoch) return false;
-        final subscription = await _api.managedSubscription(session.token);
-        if (epoch != _logoutEpoch) return false;
-        await _managedProfile
-            .reconcile(subscription, session.account)
-            .timeout(
-              const Duration(seconds: 30),
-              onTimeout: () {
-                _onCancelSync?.call();
-                throw TimeoutException('managed_profile_reconcile_timeout');
-              },
-            );
+        token = await op.wait(
+          _api.login(address, password, verification: verification),
+        );
+      } on XboardApiException catch (error) {
+        if (op.active) _setUnauthenticated(error);
+        return false;
+      }
+      return _activate(op, token, loginEmail: address);
+    });
+    _loginPending = request;
+    return request.whenComplete(() {
+      if (identical(_loginPending, request)) _loginPending = null;
+    });
+  }
+
+  Future<bool> refresh() => _run((op) async {
+    final session = state.session;
+    if (session == null) return false;
+    return _activate(op, session.token, previous: session);
+  });
+
+  Future<bool> _activate(
+    _SessionOperation op,
+    String token, {
+    String? loginEmail,
+    XboardSession? previous,
+  }) async {
+    XboardAccount account;
+    try {
+      account = await op.wait(_api.account(token));
+    } on XboardApiException catch (error) {
+      if (!error.isUnauthorized) rethrow;
+      if (op.active) {
+        if (loginEmail == null) {
+          await _endSession(reason: error);
+        } else {
+          _setUnauthenticated(error);
+        }
+      }
+      return false;
+    }
+    final expected = loginEmail?.toLowerCase() ?? previous?.account.accountId;
+    if (expected != null && expected != account.accountId) {
+      throw const XboardApiException(message: 'invalid_account');
+    }
+    if (previous == null) await op.wait(_managedProfile.prepare(account));
+    if (loginEmail != null) {
+      await op.wait(
+        _store.saveSession(token, account.email, isCurrent: () => op.active),
+      );
+    }
+    if (!op.active) return false;
+    _setState(
+      XboardSessionState.authenticated(
+        XboardSession(token: token, account: account),
+      ),
+    );
+    return true;
+  }
+
+  Future<bool> syncManagedProfile({int maxRetries = 0}) => _run((op) async {
+    final session = state.session;
+    if (session == null) return false;
+    final limit = maxRetries.clamp(0, _managedProfileRetryDelays.length);
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await op.wait(_managedProfile.prepare(session.account));
+        Uri subscription;
+        try {
+          subscription = await op.wait(_api.managedSubscription(session.token));
+        } on XboardApiException catch (error) {
+          if (!error.isUnauthorized) rethrow;
+          try {
+            await op.wait(_api.account(session.token));
+          } on XboardApiException catch (confirmation) {
+            if (op.active && confirmation.isUnauthorized) {
+              await _endSession(reason: confirmation);
+              return false;
+            }
+            rethrow;
+          }
+          rethrow;
+        }
+        await op.wait(_managedProfile.reconcile(subscription, session.account));
+        if (!op.active) return false;
         _setState(XboardSessionState.authenticated(session));
         return true;
       } catch (error) {
-        lastError = error;
-        if (epoch != _logoutEpoch) return false;
-        if (attempt == maxRetries || !_isRetryableProfileError(error)) break;
-        await _retryDelay(_managedProfileRetryDelays[attempt]);
-        if (epoch != _logoutEpoch) return false;
+        if (!op.active) return false;
+        if (error is TimeoutException ||
+            attempt >= limit ||
+            !_isRetryableProfileError(error)) {
+          rethrow;
+        }
+        await op.wait(_retryDelay(_managedProfileRetryDelays[attempt]));
       }
     }
-    if (epoch != _logoutEpoch) return false;
-    _setState(XboardSessionState.authenticated(session, error: lastError));
-    return false;
-  }
+  });
 
   bool _isRetryableProfileError(Object error) {
     if (error is! XboardApiException) return true;
@@ -152,85 +184,82 @@ class XboardSessionCoordinator {
     }.contains(error.message);
   }
 
-  Future<void> logout() {
-    _logoutEpoch++;
+  void _cancel() {
+    _generation++;
+    _active?.cancel();
+    _loginPending = null;
     _onCancelSync?.call();
-    return _serialized(_logout);
   }
 
-  Future<void> _logout() async {
+  Future<void> logout() {
+    final token = state.session?.token;
+    _cancel();
+    _setUnauthenticated();
+    return _serialized(() => _endSession(revoke: token));
+  }
+
+  Future<void> _endSession({String? revoke, Object? reason}) async {
+    _setUnauthenticated(reason);
     Object? failure;
-    try {
-      await _managedProfile.stopAndRemove();
-    } catch (error) {
-      failure = error;
+    Future<void> cleanup(Future<void> Function() task, String code) async {
+      try {
+        await task().timeout(const Duration(seconds: 8));
+      } catch (_) {
+        if (failure == null || code == 'local_cleanup_failed') {
+          failure = XboardApiException(message: code);
+        }
+      }
     }
-    try {
-      await _store.clear();
-    } catch (error) {
-      failure ??= error;
-    }
-    _setUnauthenticated(failure);
+
+    await Future.wait([
+      cleanup(_store.clear, 'local_cleanup_failed'),
+      cleanup(_managedProfile.stopAndRemove, 'local_cleanup_failed'),
+      if (revoke != null)
+        cleanup(() => _api.revokeCurrentSession(revoke), 'revoke_failed'),
+    ]);
+    _setUnauthenticated(failure ?? reason);
   }
 
-  Future<bool> _activate(
-    String token, {
-    required bool persist,
-    bool keepSessionOnFailure = false,
-    bool exposeFailure = true,
-  }) async {
-    try {
-      final account = await _api.account(token);
-      if (persist) {
-        await _store.saveSession(token, account.email);
-      }
-      _setState(
-        XboardSessionState.authenticated(
-          XboardSession(token: token, account: account),
-        ),
-      );
-      return true;
-    } on XboardApiException catch (error) {
-      if (error.isUnauthorized) {
-        await _managedProfile.stopAndRemove();
-        await _store.clear();
-        _setUnauthenticated(exposeFailure ? error : null);
+  void runtimeFailed(String token) {
+    if (state.session?.token != token) return;
+    _cancel();
+    _unavailable(const XboardApiException(message: 'runtime_failed'));
+  }
+
+  void _unavailable(Object error) {
+    _setState(
+      XboardSessionState(
+        status: XboardSessionStatus.unavailable,
+        email: state.email ?? state.session?.account.email,
+        error: error,
+      ),
+    );
+  }
+
+  Future<bool> _run(Future<bool> Function(_SessionOperation op) action) {
+    final generation = _generation;
+    return _serialized(() async {
+      if (generation != _generation) return false;
+      final op = _SessionOperation();
+      _active = op;
+      try {
+        return await action(op);
+      } catch (error) {
+        if (generation != _generation) return false;
+        if (error is TimeoutException) _onCancelSync?.call();
+        if (state.isAuthenticated) {
+          _setState(
+            XboardSessionState.authenticated(state.session, error: error),
+          );
+        } else {
+          _unavailable(error);
+        }
         return false;
+      } finally {
+        op.cancel();
+        _active = null;
       }
-      if (keepSessionOnFailure && state.session != null) {
-        _setState(
-          XboardSessionState.authenticated(state.session, error: error),
-        );
-      } else if (exposeFailure) {
-        _setState(
-          XboardSessionState(
-            status: XboardSessionStatus.unavailable,
-            email: state.email,
-            error: error,
-          ),
-        );
-      } else {
-        _setUnauthenticated();
-      }
-      return false;
-    } catch (error) {
-      if (keepSessionOnFailure && state.session != null) {
-        _setState(
-          XboardSessionState.authenticated(state.session, error: error),
-        );
-      } else if (exposeFailure) {
-        _setState(
-          XboardSessionState(
-            status: XboardSessionStatus.unavailable,
-            email: state.email,
-            error: error,
-          ),
-        );
-      } else {
-        _setUnauthenticated();
-      }
-      return false;
-    }
+    });
   }
 
   void _setUnauthenticated([Object? error]) {
@@ -258,5 +287,26 @@ class XboardSessionCoordinator {
       }
     });
     return completer.future;
+  }
+}
+
+class _SessionOperation {
+  final _cancelled = Completer<void>();
+  final _elapsed = Stopwatch()..start();
+
+  bool get active => !_cancelled.isCompleted;
+
+  void cancel() {
+    if (active) _cancelled.complete();
+  }
+
+  Future<T> wait<T>(Future<T> future) async {
+    final remaining = const Duration(seconds: 30) - _elapsed.elapsed;
+    final value = await Future.any<T>([
+      future,
+      _cancelled.future.then<T>((_) => throw StateError('cancelled')),
+    ]).timeout(remaining);
+    if (!active) throw StateError('cancelled');
+    return value;
   }
 }

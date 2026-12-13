@@ -721,6 +721,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "logcatDesc": MessageLookupByLibrary.simpleMessage(
       "Отключение скроет запись логов",
     ),
+    "loginAccountSuspended": MessageLookupByLibrary.simpleMessage(
+      "Аккаунт заблокирован. Обратитесь в поддержку.",
+    ),
+    "loginCleanupFailed": MessageLookupByLibrary.simpleMessage(
+      "Локальная очистка не завершена. Проверьте сеансы и подключение.",
+    ),
     "loginErrorBadGateway": m19,
     "loginErrorConnectionRefused": m20,
     "loginErrorConnectionReset": m21,
@@ -741,6 +747,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginErrorResponseTimeout": m27,
     "loginErrorServerError": m28,
     "loginErrorSslFailed": m29,
+    "loginRevokeFailed": MessageLookupByLibrary.simpleMessage(
+      "Выполнен выход на этом устройстве. Проверьте завершение сеанса на сервере в списке устройств.",
+    ),
     "loginRouteFallback": m30,
     "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
       "Загрузка конфигурации маршрутов...",
@@ -755,6 +764,18 @@ class MessageLookup extends MessageLookupByLibrary {
       "Перепроверить маршрут",
     ),
     "loginRouteSelected": m31,
+    "loginRuntimeFailed": MessageLookupByLibrary.simpleMessage(
+      "Не удалось запустить сетевое ядро. Повторите попытку с сохранённым сеансом.",
+    ),
+    "loginSessionExpired": MessageLookupByLibrary.simpleMessage(
+      "Сеанс завершён. Войдите снова.",
+    ),
+    "loginTimedOut": MessageLookupByLibrary.simpleMessage(
+      "Время ожидания истекло. Проверьте сеть и повторите попытку.",
+    ),
+    "loginVerificationRequired": MessageLookupByLibrary.simpleMessage(
+      "Для входа пройдите проверку.",
+    ),
     "logs": MessageLookupByLibrary.simpleMessage("Логи"),
     "logsDesc": MessageLookupByLibrary.simpleMessage("Журнал работы"),
     "logsTest": MessageLookupByLibrary.simpleMessage("Тест журналов"),

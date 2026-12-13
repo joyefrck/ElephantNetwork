@@ -354,53 +354,51 @@ class GlobalState {
         .read(xboardSessionControllerProvider.notifier)
         .restore();
     unawaited(container.read(commonActionProvider.notifier).autoCheckUpdate());
-    if (authenticated) {
-      try {
-        await startAuthenticatedRuntime();
-      } catch (_) {
-        await container.read(xboardSessionControllerProvider.notifier).logout();
-        showNotifier(currentAppLocalizations.serviceUnavailable);
-      }
-    }
+    if (authenticated) await startAuthenticatedRuntime();
     permissions.check();
   }
 
   Future<void> startAuthenticatedRuntime() async {
+    final session = container.read(xboardSessionControllerProvider).session;
+    if (session == null) return;
+    final controller = container.read(xboardSessionControllerProvider.notifier);
+    bool current() =>
+        container.read(xboardSessionControllerProvider).session?.token ==
+        session.token;
     try {
-      if (!_authenticatedRuntimeStarted) {
-        await LegacyUpgradeCleaner.run();
-        await container.read(coreActionProvider.notifier).startCore();
+      if (!_authenticatedRuntimeStarted ||
+          container.read(coreStatusProvider) != CoreStatus.connected) {
+        await container
+            .read(coreActionProvider.notifier)
+            .startCore()
+            .timeout(const Duration(seconds: 30));
+        if (!current()) return;
         _authenticatedRuntimeStarted = true;
       }
-      final profileReady = await container
-          .read(xboardSessionControllerProvider.notifier)
-          .syncManagedProfile(maxRetries: 3);
-      if (!container.read(xboardSessionControllerProvider).isAuthenticated) {
-        return;
-      }
-      final accountId = container
-          .read(xboardSessionControllerProvider)
-          .session
-          ?.account
-          .accountId;
+      final profileReady = await controller.syncManagedProfile(maxRetries: 3);
+      if (!current()) return;
       final hasOwnedProfile = isXboardProfileForAccount(
         container.read(currentProfileProvider),
-        accountId,
+        session.account.accountId,
       );
       if (hasOwnedProfile && !_didCrashOnPreviousExecution) {
-        await container.read(setupActionProvider.notifier).initStatus();
+        await container
+            .read(setupActionProvider.notifier)
+            .initStatus()
+            .timeout(const Duration(seconds: 30));
       }
-      await container
-          .read(profilesActionProvider.notifier)
-          .autoUpdateProfiles();
+      if (!current()) return;
       container.read(initProvider.notifier).value = true;
-      if (!profileReady &&
-          container.read(xboardSessionControllerProvider).isAuthenticated) {
+      if (!profileReady) {
         showNotifier(currentAppLocalizations.managedSubscriptionUnavailable);
       }
+      unawaited(
+        container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
+      );
     } catch (_) {
+      if (!current()) return;
       _authenticatedRuntimeStarted = false;
-      rethrow;
+      controller.runtimeFailed(session.token);
     }
   }
 

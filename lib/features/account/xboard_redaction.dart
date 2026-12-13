@@ -1,42 +1,21 @@
 class XboardRedaction {
   const XboardRedaction._();
 
+  static final _urls = RegExp(r'''https?://[^\s"'<>]+''', caseSensitive: false);
+  static final _credentials = RegExp(
+    r'''((?:authorization|cookie|password|token|auth_data|secret|api_key)["']?\s*[:=]\s*)[^\r\n]*|\bbearer\s+[^\r\n]*''',
+    caseSensitive: false,
+  );
+
   static String text(Object? value) {
-    var output = value?.toString() ?? '';
-    output = output.replaceAllMapped(
-      RegExp(
-        r'(authorization\s*[:=]\s*bearer\s+)[^\s,}\]]+',
-        caseSensitive: false,
-      ),
-      (match) => '${match.group(1)}[REDACTED]',
+    final output = (value?.toString() ?? '').replaceAllMapped(
+      _credentials,
+      (match) => '${match.group(1) ?? ''}[REDACTED]',
     );
-    output = output.replaceAllMapped(
-      RegExp(
-        r'(password|token|auth_data)(\s*[:=]\s*)[^\s,}&}\]]+',
-        caseSensitive: false,
-      ),
-      (match) => '${match.group(1)}${match.group(2)}[REDACTED]',
-    );
-    output = output.replaceAllMapped(
-      RegExp(r'https?://[^\s]+'),
-      (match) => _redactUri(match.group(0)!),
-    );
-    return output;
-  }
-
-  static String _redactUri(String source) {
-    final uri = Uri.tryParse(source);
-    if (uri == null) return '[REDACTED_URL]';
-    final path = uri.path.toLowerCase();
-    final sensitivePath = path.contains('quick') || path.contains('subscribe');
-    if (sensitivePath || uri.queryParameters.keys.any(_sensitiveKey)) {
+    return output.replaceAllMapped(_urls, (match) {
+      final uri = Uri.tryParse(match[0]!);
+      if (uri == null || uri.host.isEmpty) return '[REDACTED_URL]';
       return '${uri.scheme}://${uri.host}/[REDACTED]';
-    }
-    return uri.replace(query: '').toString();
-  }
-
-  static bool _sensitiveKey(String key) {
-    final normalized = key.toLowerCase();
-    return normalized.contains('token') || normalized.contains('auth');
+    });
   }
 }

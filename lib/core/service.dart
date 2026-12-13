@@ -70,6 +70,21 @@ class CoreService extends CoreHandlerInterface {
   }
 
   @override
+  Future<bool> stopListener() async =>
+      _lifecycle.state is DesktopCoreIdle ? true : super.stopListener();
+
+  @override
+  Future<void> resetTraffic() async {
+    if (_lifecycle.state is! DesktopCoreIdle) await super.resetTraffic();
+  }
+
+  @override
+  Future<String> clearEffect(int profileId) =>
+      _lifecycle.state is DesktopCoreIdle
+      ? clearLocalProfileEffect(profileId)
+      : super.clearEffect(profileId);
+
+  @override
   Future<CoreLifecycleResult> start() => _lifecycle.start();
 
   @override

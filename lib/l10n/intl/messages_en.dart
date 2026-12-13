@@ -696,6 +696,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "logcatDesc": MessageLookupByLibrary.simpleMessage(
       "Disabling will hide the log entry",
     ),
+    "loginAccountSuspended": MessageLookupByLibrary.simpleMessage(
+      "This account is suspended. Contact support.",
+    ),
+    "loginCleanupFailed": MessageLookupByLibrary.simpleMessage(
+      "Local cleanup was incomplete. Check your device sessions and network connection.",
+    ),
     "loginErrorBadGateway": m19,
     "loginErrorConnectionRefused": m20,
     "loginErrorConnectionReset": m21,
@@ -716,6 +722,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginErrorResponseTimeout": m27,
     "loginErrorServerError": m28,
     "loginErrorSslFailed": m29,
+    "loginRevokeFailed": MessageLookupByLibrary.simpleMessage(
+      "Signed out locally. Check your devices to confirm that the server ended this session.",
+    ),
     "loginRouteFallback": m30,
     "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
       "Loading system route configuration...",
@@ -730,6 +739,18 @@ class MessageLookup extends MessageLookupByLibrary {
       "Re-detect route",
     ),
     "loginRouteSelected": m31,
+    "loginRuntimeFailed": MessageLookupByLibrary.simpleMessage(
+      "The network core could not start. Retry using your saved session.",
+    ),
+    "loginSessionExpired": MessageLookupByLibrary.simpleMessage(
+      "Your session expired. Please sign in again.",
+    ),
+    "loginTimedOut": MessageLookupByLibrary.simpleMessage(
+      "The operation timed out. Check your connection and retry.",
+    ),
+    "loginVerificationRequired": MessageLookupByLibrary.simpleMessage(
+      "Complete the verification to sign in.",
+    ),
     "logs": MessageLookupByLibrary.simpleMessage("Logs"),
     "logsDesc": MessageLookupByLibrary.simpleMessage("Runtime logs"),
     "logsTest": MessageLookupByLibrary.simpleMessage("Logs test"),

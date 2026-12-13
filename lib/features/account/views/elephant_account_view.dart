@@ -15,8 +15,10 @@ Future<bool> launchXboardWebsite({
   required XboardApi api,
   required String token,
   XboardWebsiteUrlLauncher launcher = launchUrl,
+  bool Function()? isCurrent,
 }) async {
   final uri = await api.quickLogin(token, 'dashboard');
+  if (isCurrent?.call() == false) return false;
   return launcher(uri, mode: LaunchMode.externalApplication);
 }
 
@@ -31,20 +33,34 @@ class ElephantAccountView extends ConsumerWidget {
   ) async {
     final session = ref.read(xboardSessionControllerProvider).session;
     if (session == null) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    bool current() =>
+        context.mounted &&
+        container.read(xboardSessionControllerProvider).session?.token ==
+            session.token;
+    Future<Uri> refreshUri() async {
+      if (!current()) throw StateError('session_closed');
+      final uri = await container
+          .read(xboardApiProvider)
+          .quickLogin(session.token, redirect);
+      if (!current()) throw StateError('session_closed');
+      return uri;
+    }
+
     final uri = await globalState.loadingRun(
-      () => ref.read(xboardApiProvider).quickLogin(session.token, redirect),
+      refreshUri,
       tag: null,
       title: title,
     );
-    if (uri == null || !context.mounted) return;
+    if (uri == null || !context.mounted || !current()) return;
+    if (system.isLinux) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => ElephantWebViewPage(
-          title: title,
-          uri: uri,
-          refreshUri: () =>
-              ref.read(xboardApiProvider).quickLogin(session.token, redirect),
-        ),
+        builder: (_) =>
+            ElephantWebViewPage(title: title, uri: uri, refreshUri: refreshUri),
       ),
     );
   }
@@ -56,6 +72,10 @@ class ElephantAccountView extends ConsumerWidget {
       () => launchXboardWebsite(
         api: ref.read(xboardApiProvider),
         token: session.token,
+        isCurrent: () =>
+            context.mounted &&
+            ref.read(xboardSessionControllerProvider).session?.token ==
+                session.token,
       ),
       tag: null,
       title: context.appLocalizations.openWebsite,

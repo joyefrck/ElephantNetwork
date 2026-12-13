@@ -1,5 +1,8 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
-import 'package:fl_clash/common/data_mutation.dart';
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/account/account.dart';
 import 'package:fl_clash/features/account/xboard_managed_profile.dart';
@@ -45,10 +48,15 @@ class XboardSessionController extends _$XboardSessionController {
       api: ref.read(xboardApiProvider),
       store: ref.read(xboardSessionStoreProvider),
       managedProfile: managedProfile,
-      resolveDomain: () => domainResolver.resolve(
-        force: !domainResolver.state.isResolving,
-      ),
-      onChanged: (value) => state = value,
+      resolveDomain: () =>
+          domainResolver.resolve(force: !domainResolver.state.isResolving),
+      onChanged: (value) {
+        if (!ref.mounted) return;
+        if (!value.isAuthenticated) {
+          ref.read(initProvider.notifier).value = false;
+        }
+        state = value;
+      },
       onCancelSync: managedProfile is RiverpodXboardManagedProfileGateway
           ? managedProfile.cancelActiveReconcile
           : null,
@@ -58,8 +66,16 @@ class XboardSessionController extends _$XboardSessionController {
 
   Future<bool> restore() => _coordinator.restore();
 
-  Future<bool> login(String email, String password) async {
-    final authenticated = await _coordinator.login(email, password);
+  Future<bool> login(
+    String email,
+    String password, {
+    LoginVerificationResult? verification,
+  }) async {
+    final authenticated = await _coordinator.login(
+      email,
+      password,
+      verification: verification,
+    );
     if (authenticated) {
       ref.read(currentPageLabelProvider.notifier).toPage(PageLabel.dashboard);
     }
@@ -71,6 +87,8 @@ class XboardSessionController extends _$XboardSessionController {
   Future<bool> syncManagedProfile({int maxRetries = 0}) {
     return _coordinator.syncManagedProfile(maxRetries: maxRetries);
   }
+
+  void runtimeFailed(String token) => _coordinator.runtimeFailed(token);
 
   Future<void> logout() => _coordinator.logout();
 }
@@ -103,10 +121,22 @@ class RiverpodXboardManagedProfileGateway
       _domainResolver ?? ref.read(accountDomainResolverProvider);
 
   @override
-  Future<void> prepare(XboardAccount account) =>
-      dataMutationQueue.run(() => _prepare(account));
+  Future<void> prepare(XboardAccount account) async {
+    cancelActiveReconcile();
+    final token = _activeCancelToken = CancelToken();
+    try {
+      await dataMutationQueue.run(() => _prepare(account, token, apply: false));
+    } finally {
+      if (identical(_activeCancelToken, token)) _activeCancelToken = null;
+    }
+  }
 
-  Future<void> _prepare(XboardAccount account) async {
+  Future<void> _prepare(
+    XboardAccount account,
+    CancelToken token, {
+    required bool apply,
+  }) async {
+    if (token.isCancelled) return;
     final currentId = ref.read(currentProfileIdProvider);
     final current = ref.read(profilesProvider).getProfile(currentId);
     if (isXboardProfileForAccount(current, account.accountId)) {
@@ -116,8 +146,14 @@ class RiverpodXboardManagedProfileGateway
     _clearNodes();
     final setup = ref.read(setupActionProvider.notifier);
     try {
-      await setup.setRunning(false);
-      await setup.applyProfile(silence: true, force: true);
+      if (currentId != null || apply) {
+        await setup.setRunning(false).timeout(const Duration(seconds: 6));
+      }
+      if (apply && !token.isCancelled) {
+        await setup
+            .applyProfile(silence: true, force: true)
+            .timeout(const Duration(seconds: 10));
+      }
     } finally {
       _clearNodes();
     }
@@ -131,78 +167,138 @@ class RiverpodXboardManagedProfileGateway
 
   @override
   Future<void> reconcile(Uri subscription, XboardAccount account) async {
-    await prepare(account);
-    final cancelToken = CancelToken();
-    _activeCancelToken = cancelToken;
+    cancelActiveReconcile();
+    final token = _activeCancelToken = CancelToken();
     try {
-      final managedProfiles = ref
+      await dataMutationQueue.run(() => _prepare(account, token, apply: true));
+      if (token.isCancelled) return;
+      final existing = ref
           .read(profilesProvider)
-          .where((profile) => profile.source == ProfileSource.xboard)
-          .toList();
-      final existing = managedProfiles
-          .where((profile) => profile.ownerAccountId == account.accountId)
+          .where(
+            (profile) => isXboardProfileForAccount(profile, account.accountId),
+          )
           .firstOrNull;
-      final uris = _subscriptionCandidates(subscription);
-      Profile? updated;
       Object? lastError;
-      for (final uri in uris) {
-        if (cancelToken.isCancelled) {
-          throw DioException.requestCancelled(
-            requestOptions: RequestOptions(path: uri.toString()),
-            reason: cancelToken.cancelError?.error,
-          );
-        }
+      for (final uri in _subscriptionCandidates(subscription)) {
+        if (token.isCancelled) return;
         final candidate = buildXboardManagedProfile(
           existing: existing,
           subscription: uri,
           account: account,
         );
+        Profile updated;
+        Uint8List? bytes;
         try {
-          updated = await (_updateProfile != null
-              ? _updateProfile(candidate)
-              : candidate.update(cancelToken: cancelToken));
-          break;
-        } catch (error) {
-          if (cancelToken.isCancelled ||
-              (error is DioException &&
-                  error.type == DioExceptionType.cancel)) {
-            rethrow;
+          if (_updateProfile != null) {
+            updated = await _updateProfile(candidate);
+          } else {
+            final download = await candidate.download(cancelToken: token);
+            updated = download.profile;
+            bytes = download.bytes;
           }
+        } catch (error) {
+          if (token.isCancelled) return;
           lastError = error;
+          continue;
         }
-      }
-      if (updated == null) {
-        throw lastError!;
-      }
-      if (cancelToken.isCancelled) {
+        if (token.isCancelled) return;
+        await dataMutationQueue.run(
+          () => _commit(updated, bytes, existing, token),
+        );
         return;
       }
-      final committed = updated;
-      await dataMutationQueue.run(() async {
-        if (cancelToken.isCancelled) return;
-        final currentManagedProfiles = ref
-            .read(profilesProvider)
-            .where((profile) => profile.source == ProfileSource.xboard)
-            .toList();
-        await ref.read(profilesActionProvider.notifier).putProfile(committed);
-        ref.read(currentProfileIdProvider.notifier).value = committed.id;
-        for (final stale in currentManagedProfiles.where(
-          (profile) => profile.id != committed.id,
-        )) {
-          await ref
-              .read(profilesActionProvider.notifier)
-              .deleteProfile(stale.id);
-        }
-        _clearNodes();
-        await ref
-            .read(setupActionProvider.notifier)
-            .applyProfile(silence: true, force: true);
-        if (!_hasNodes()) throw StateError('managed_profile_has_no_nodes');
-      });
+      throw lastError ?? StateError('managed_subscription_unavailable');
     } finally {
-      if (identical(_activeCancelToken, cancelToken)) {
-        _activeCancelToken = null;
+      if (identical(_activeCancelToken, token)) _activeCancelToken = null;
+    }
+  }
+
+  Future<void> _commit(
+    Profile candidate,
+    Uint8List? bytes,
+    Profile? previous,
+    CancelToken token,
+  ) async {
+    if (token.isCancelled) return;
+    final selection = ref.read(currentProfileIdProvider.notifier);
+    final profiles = ref.read(profilesProvider.notifier);
+    final setup = ref.read(setupActionProvider.notifier);
+    final actions = ref.read(profilesActionProvider.notifier);
+    final restoreSelection =
+        previous != null && ref.read(currentProfileIdProvider) == previous.id;
+    File? file;
+    Uint8List? backup;
+    var replaced = false;
+    var staged = false;
+    var saved = false;
+    try {
+      if (bytes != null) {
+        file = File(await appPath.getProfilePath(candidate.id.toString()));
+        if (await file.exists()) backup = await file.readAsBytes();
+        if (token.isCancelled) return;
+        candidate = await candidate.saveFile(bytes);
+        replaced = true;
       }
+      if (token.isCancelled) throw StateError('cancelled');
+      profiles.acceptCommitted(candidate);
+      staged = true;
+      selection.value = candidate.id;
+      _clearNodes();
+      await setup
+          .applyProfile(silence: true, force: true)
+          .timeout(const Duration(seconds: 20));
+      if (token.isCancelled ||
+          ref.read(currentProfileIdProvider) != candidate.id) {
+        throw StateError('cancelled');
+      }
+      if (!_hasNodes()) throw StateError('managed_profile_has_no_nodes');
+      await profiles.put(candidate);
+      saved = true;
+      if (token.isCancelled) throw StateError('cancelled');
+    } catch (_) {
+      if (staged) {
+        selection.value = null;
+        _clearNodes();
+        profiles.restoreManagedProfile(candidate.id, previous);
+      }
+      if (replaced && file != null) {
+        if (backup == null) {
+          await file.safeDelete();
+        } else {
+          await file.safeWriteAsBytes(backup);
+        }
+      }
+      if (saved) {
+        if (previous != null) {
+          await profiles.put(previous);
+        } else {
+          await profiles.del(candidate.id);
+        }
+      }
+      if (staged && !token.isCancelled) {
+        if (restoreSelection && (bytes == null || backup != null)) {
+          selection.value = previous.id;
+        }
+        await setup
+            .applyProfile(silence: true, force: true)
+            .timeout(const Duration(seconds: 8));
+        if (token.isCancelled || !_hasNodes()) {
+          selection.value = null;
+          _clearNodes();
+        }
+      }
+      rethrow;
+    }
+    for (final stale
+        in ref
+            .read(profilesProvider)
+            .where(
+              (profile) =>
+                  profile.source == ProfileSource.xboard &&
+                  profile.id != candidate.id,
+            )) {
+      if (token.isCancelled) return;
+      await actions.deleteProfile(stale.id);
     }
   }
 
@@ -251,19 +347,39 @@ class RiverpodXboardManagedProfileGateway
   }
 
   @override
-  Future<void> stopAndRemove() => dataMutationQueue.run(() => _stopAndRemove());
-
-  Future<void> _stopAndRemove() async {
-    final profiles = ref.read(profilesProvider);
-    final managedProfiles = profiles
-        .where((profile) => profile.source == ProfileSource.xboard)
-        .toList();
-    final currentId = ref.read(currentProfileIdProvider);
-    if (managedProfiles.any((profile) => profile.id == currentId)) {
-      await ref.read(setupActionProvider.notifier).setRunning(false);
+  Future<void> stopAndRemove() async {
+    cancelActiveReconcile();
+    final current = ref
+        .read(profilesProvider)
+        .getProfile(ref.read(currentProfileIdProvider));
+    if (current?.source == ProfileSource.xboard) {
+      ref.read(currentProfileIdProvider.notifier).value = null;
     }
-    for (final profile in managedProfiles) {
-      await ref.read(profilesActionProvider.notifier).deleteProfile(profile.id);
+    _clearNodes();
+    Object? failure;
+    try {
+      await ref
+          .read(setupActionProvider.notifier)
+          .setRunning(false)
+          .timeout(const Duration(seconds: 4));
+    } catch (error) {
+      failure = error;
     }
+    await dataMutationQueue.run(() async {
+      final managed = ref
+          .read(profilesProvider)
+          .where((p) => p.source == ProfileSource.xboard);
+      for (final profile in managed) {
+        try {
+          await ref
+              .read(profilesActionProvider.notifier)
+              .deleteProfile(profile.id);
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+      _clearNodes();
+    });
+    if (failure != null) throw failure!;
   }
 }

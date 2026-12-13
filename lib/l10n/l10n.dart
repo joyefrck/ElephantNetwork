@@ -899,6 +899,76 @@ class AppLocalizations {
     );
   }
 
+  /// `Your session expired. Please sign in again.`
+  String get loginSessionExpired {
+    return Intl.message(
+      'Your session expired. Please sign in again.',
+      name: 'loginSessionExpired',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The network core could not start. Retry using your saved session.`
+  String get loginRuntimeFailed {
+    return Intl.message(
+      'The network core could not start. Retry using your saved session.',
+      name: 'loginRuntimeFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Complete the verification to sign in.`
+  String get loginVerificationRequired {
+    return Intl.message(
+      'Complete the verification to sign in.',
+      name: 'loginVerificationRequired',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This account is suspended. Contact support.`
+  String get loginAccountSuspended {
+    return Intl.message(
+      'This account is suspended. Contact support.',
+      name: 'loginAccountSuspended',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Signed out locally. Check your devices to confirm that the server ended this session.`
+  String get loginRevokeFailed {
+    return Intl.message(
+      'Signed out locally. Check your devices to confirm that the server ended this session.',
+      name: 'loginRevokeFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Local cleanup was incomplete. Check your device sessions and network connection.`
+  String get loginCleanupFailed {
+    return Intl.message(
+      'Local cleanup was incomplete. Check your device sessions and network connection.',
+      name: 'loginCleanupFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The operation timed out. Check your connection and retry.`
+  String get loginTimedOut {
+    return Intl.message(
+      'The operation timed out. Check your connection and retry.',
+      name: 'loginTimedOut',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Invalid email or password`
   String get invalidCredentials {
     return Intl.message(

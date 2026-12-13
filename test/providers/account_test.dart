@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:fl_clash/common/data_mutation.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -13,6 +14,107 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 
 void main() {
+  group('managed account isolation', () {
+    final foreign =
+        Profile.normal(
+          label: 'previous',
+          url: 'https://old.invalid/fixture',
+        ).copyWith(
+          source: ProfileSource.xboard,
+          ownerAccountId: 'previous@example.invalid',
+        );
+    ProviderContainer container(SetupAction setup) {
+      final c = ProviderContainer(
+        overrides: [
+          currentProfileIdProvider.overrideWithBuild((_, _) => foreign.id),
+          profilesProvider.overrideWith(() => _TestProfiles([foreign])),
+          setupActionProvider.overrideWith(() => setup),
+          profilesActionProvider.overrideWith(() => _Record()),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('generic updates skip previous owner after failed sync', () async {
+      final c = container(_ImmediateSetupAction());
+      final g = c.read(
+        Provider(
+          (ref) => RiverpodXboardManagedProfileGateway(
+            ref,
+            updateProfile: (_) async => throw StateError('offline'),
+          ),
+        ),
+      );
+      await expectLater(
+        g.reconcile(Uri.https('new.invalid', '/fixture'), _account),
+        throwsStateError,
+      );
+      expect(c.read(currentProfileIdProvider), isNull);
+      final actions = c.read(profilesActionProvider.notifier) as _Record;
+      await actions.autoUpdateProfiles();
+      await actions.updateProfiles();
+      expect(actions.updates, isEmpty);
+      await expectLater(
+        actions.importProfileData(foreign, Uint8List(1)),
+        throwsStateError,
+      );
+      expect(c.read(currentProfileIdProvider), isNull);
+    });
+    test('stop failure still detaches and deletes managed profiles', () async {
+      final c = container(_FailedStop());
+      final g = c.read(xboardManagedProfileGatewayProvider);
+      await expectLater(g.stopAndRemove(), throwsA(isA<TimeoutException>()));
+      expect(c.read(currentProfileIdProvider), isNull);
+      expect((c.read(profilesActionProvider.notifier) as _Record).deletes, [
+        foreign.id,
+      ]);
+    });
+    test('failed node validation discards unverified profile', () async {
+      final c = container(_ImmediateSetupAction());
+      final g = c.read(
+        Provider(
+          (ref) => RiverpodXboardManagedProfileGateway(
+            ref,
+            updateProfile: (v) async => v,
+            hasNodes: () => false,
+          ),
+        ),
+      );
+      await expectLater(
+        g.reconcile(Uri.https('new.invalid', '/fixture'), _account),
+        throwsStateError,
+      );
+      final current = c.read(currentProfileIdProvider);
+      expect(current, isNull);
+      expect(c.read(profilesProvider), [foreign]);
+    });
+    test('cancellation during prepare prevents download and commit', () async {
+      final setup = _SlowApply();
+      final c = container(setup);
+      var downloads = 0;
+      final g = c.read(
+        Provider(
+          (ref) => RiverpodXboardManagedProfileGateway(
+            ref,
+            updateProfile: (v) async {
+              downloads++;
+              return v;
+            },
+            hasNodes: () => true,
+          ),
+        ),
+      );
+      final work = g.reconcile(Uri.https('new.invalid', '/fixture'), _account);
+      await setup.started.future;
+      g.cancelActiveReconcile();
+      setup.release.complete();
+      await work;
+      expect(downloads, 0);
+      expect(c.read(currentProfileIdProvider), isNull);
+      expect(c.read(currentProfileIdProvider), isNot(foreign.id));
+    });
+  });
   test('successful login returns navigation to the dashboard', () async {
     final container = ProviderContainer(
       overrides: [
@@ -658,5 +760,42 @@ class _ResolverInspectingTransport implements XboardTransport {
     return {
       'data': {'email': 'owner@example.com'},
     };
+  }
+}
+
+class _Record extends ProfilesAction {
+  final List<int> updates = [];
+  final List<int> deletes = [];
+  @override
+  Future<void> updateProfile(
+    Profile profile, {
+    bool showLoading = false,
+  }) async {
+    updates.add(profile.id);
+  }
+
+  @override
+  Future<void> deleteProfile(int id) async {
+    deletes.add(id);
+  }
+}
+
+class _FailedStop extends _ImmediateSetupAction {
+  @override
+  Future<void> setRunning(bool running, {bool initialize = false}) async =>
+      throw TimeoutException('stop');
+}
+
+class _SlowApply extends _ImmediateSetupAction {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> applyProfile({
+    bool silence = false,
+    bool force = false,
+    Future<void> Function()? preloadInvoke,
+  }) async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
   }
 }

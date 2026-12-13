@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/data_mutation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,7 +69,22 @@ class SharedPreferencesLegacyTokenStore implements LegacyTokenStore {
   @override
   Future<void> deleteToken() async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.remove(_tokenKey);
+    if (!await preferences.remove(_tokenKey)) {
+      throw StateError('legacy_clear_failed');
+    }
+  }
+
+  static const _blocked = 'xboard.restore_blocked';
+
+  Future<bool> blocked() async {
+    return (await SharedPreferences.getInstance()).getBool(_blocked) ?? false;
+  }
+
+  Future<void> block(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setBool(_blocked, value)) {
+      throw StateError('restore_guard_failed');
+    }
   }
 
   @override
@@ -91,49 +107,92 @@ class XboardSessionStore {
   final SecureKeyValueStore _secureStore;
   final LegacyTokenStore _legacyStore;
 
+  final _writes = DataMutationQueue();
+  bool _blocked = false;
+  int _revision = 0;
+
+  SharedPreferencesLegacyTokenStore? get _guard =>
+      _legacyStore is SharedPreferencesLegacyTokenStore ? _legacyStore : null;
+
   Future<String?> readToken() async {
-    final secureToken = await _secureStore.read(_tokenKey);
-    if (secureToken != null && secureToken.trim().isNotEmpty) {
-      return secureToken;
-    }
-    final legacyToken = await _legacyStore.readToken();
-    if (legacyToken == null || legacyToken.trim().isEmpty) {
+    final revision = _revision;
+    if (_blocked || await _guard?.blocked() == true) return null;
+    final secure = await _secureStore.read(_tokenKey);
+    if (revision != _revision) return null;
+    if (secure != null) return secure.trim().isEmpty ? null : secure;
+    final legacy = await _legacyStore.readToken();
+    if (legacy == null || legacy.trim().isEmpty || revision != _revision) {
       return null;
     }
-    await _secureStore.write(_tokenKey, legacyToken);
-    await _legacyStore.deleteToken();
-    return legacyToken;
-  }
-
-  Future<void> saveToken(String token) async {
-    if (token.trim().isEmpty) {
-      throw ArgumentError.value(token, 'token');
-    }
-    await _secureStore.write(_tokenKey, token);
-    await _legacyStore.deleteToken();
+    await _writes.run(() async {
+      if (revision != _revision) return;
+      await _secureStore.write(_tokenKey, legacy);
+      await _legacyStore.deleteToken();
+    });
+    return revision == _revision ? legacy : null;
   }
 
   Future<String?> readEmail() => _secureStore.read(_emailKey);
 
   Future<void> saveEmail(String email) async {
-    final normalizedEmail = email.trim();
-    if (normalizedEmail.isEmpty) {
-      throw ArgumentError.value(email, 'email');
-    }
-    await _secureStore.write(_emailKey, normalizedEmail);
+    if (email.trim().isEmpty) throw ArgumentError('email');
+    await _writes.run(() => _secureStore.write(_emailKey, email.trim()));
   }
 
-  Future<void> saveSession(String token, String email) async {
-    final normalizedEmail = email.trim();
-    if (normalizedEmail.isEmpty) {
-      throw ArgumentError.value(email, 'email');
-    }
-    await saveToken(token);
-    await saveEmail(normalizedEmail);
+  Future<void> saveToken(String token) => _save(token, null);
+
+  Future<void> saveSession(
+    String token,
+    String email, {
+    bool Function()? isCurrent,
+  }) {
+    if (email.trim().isEmpty) throw ArgumentError('email');
+    return _save(token, email.trim(), isCurrent: isCurrent);
+  }
+
+  Future<void> _save(
+    String token,
+    String? email, {
+    bool Function()? isCurrent,
+  }) async {
+    if (token.trim().isEmpty) throw ArgumentError('token');
+    final revision = ++_revision;
+    bool current() => revision == _revision && (isCurrent?.call() ?? true);
+    await _writes.run(() async {
+      if (!current()) return;
+      _blocked = true;
+      await _guard?.block(true);
+      if (!current()) return;
+      await _secureStore.write(_tokenKey, token);
+      if (!current()) return;
+      await _legacyStore.deleteToken();
+      if (email != null && current()) {
+        await _secureStore.write(_emailKey, email);
+      }
+      if (!current()) return;
+      await _guard?.block(false);
+      if (current()) {
+        _blocked = false;
+      } else {
+        await _guard?.block(true);
+      }
+    });
   }
 
   Future<void> clear() async {
-    await _secureStore.delete(_tokenKey);
-    await _legacyStore.deleteToken();
+    _revision++;
+    _blocked = true;
+    await Future.wait([
+      if (_guard != null) _guard!.block(true),
+      _legacyStore.deleteToken(),
+      _writes.run(() async {
+        try {
+          await _secureStore.delete(_tokenKey);
+        } catch (_) {
+          await _secureStore.write(_tokenKey, '');
+          rethrow;
+        }
+      }),
+    ]);
   }
 }

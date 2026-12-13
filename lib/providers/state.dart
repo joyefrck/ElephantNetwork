@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'account.dart';
 import 'app.dart';
 import 'config.dart';
 import 'database.dart';
@@ -240,7 +241,17 @@ ProxiesActionsState proxiesActionsState(Ref ref) {
 @riverpod
 ProfilesState profilesState(Ref ref) {
   final currentProfileId = ref.watch(currentProfileIdProvider);
-  final profiles = ref.watch(profilesProvider);
+  final owner = ref.watch(
+    xboardSessionControllerProvider.select((s) => s.session?.account.accountId),
+  );
+  final profiles = ref
+      .watch(profilesProvider)
+      .where(
+        (profile) =>
+            profile.source != ProfileSource.xboard ||
+            owner != null && profile.ownerAccountId == owner,
+      )
+      .toList();
   return ProfilesState(profiles: profiles, currentProfileId: currentProfileId);
 }
 

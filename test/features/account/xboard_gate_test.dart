@@ -21,6 +21,108 @@ void main() {
     );
   });
 
+  Future<_Controller> mount(WidgetTester tester) async {
+    final resolver = XboardDomainResolver(
+      transport: _GateDomainTransport(config: {}, healthyHosts: {}),
+      store: _GateDomainStore(),
+      hasNetworkConnection: () async => true,
+    );
+    await resolver.resolve();
+    final notifier = _Controller();
+    final container = ProviderContainer(
+      overrides: [
+        coreActionProvider.overrideWith(() => _FailedStart()),
+        xboardSessionControllerProvider.overrideWith(() => notifier),
+        accountDomainResolverProvider.overrideWithValue(resolver),
+      ],
+    );
+    globalState.container = container;
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.delegate.supportedLocales,
+          home: const XboardGate(child: Builder(builder: _authenticatedChild)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return notifier;
+  }
+
+  testWidgets('runtime startup failure after form disposal allows retry', (
+    tester,
+  ) async {
+    final controller = await mount(tester);
+    controller.reset();
+    controller.pending = Completer<bool>();
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'a@example.invalid',
+    );
+    await tester.enterText(find.byType(TextFormField).last, 'fixture');
+    final call =
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed
+            as Future<void> Function();
+    final work = call();
+    await tester.pump();
+    expect(find.byType(XboardLoginView), findsNothing);
+    controller.finish();
+    await tester.pumpAndSettle();
+    await work;
+    expect(controller.status, XboardSessionStatus.unavailable);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('session loss closes a protected route covering the gate', (
+    tester,
+  ) async {
+    final controller = await mount(tester);
+    final nav = Navigator.of(tester.element(find.byKey(const Key('child'))));
+    unawaited(
+      nav.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('Account page')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Account page'), findsOneWidget);
+    controller.reset();
+    await tester.pumpAndSettle();
+    expect(find.text('Account page'), findsNothing);
+    expect(find.byType(XboardLoginView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('two submissions before repaint reach the controller once', (
+    tester,
+  ) async {
+    final controller = await mount(tester);
+    controller.reset();
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'a@example.invalid',
+    );
+    await tester.enterText(find.byType(TextFormField).last, 'fixture');
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    button.onPressed!();
+    button.onPressed!();
+    await tester.pump();
+    expect(controller.submissions, 1);
+    expect(find.byType(XboardLoginView), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
   final entryStates = <String, XboardSessionState>{
     'unauthenticated': const XboardSessionState.unauthenticated(),
     'unavailable': XboardSessionState.unavailable(
@@ -111,7 +213,7 @@ void main() {
     await _pumpGate(
       tester,
       const XboardSessionState.unauthenticated(
-        XboardApiException(statusCode: 400),
+        XboardApiException(statusCode: 400, message: 'invalid_credentials'),
       ),
     );
 
@@ -142,7 +244,10 @@ void main() {
       const XboardSessionState(
         status: XboardSessionStatus.unauthenticated,
         email: 'owner@example.com',
-        error: XboardApiException(statusCode: 400),
+        error: XboardApiException(
+          statusCode: 400,
+          message: 'invalid_credentials',
+        ),
       ),
     );
 
@@ -174,42 +279,49 @@ void main() {
     );
   });
 
-  testWidgets('route banner progresses slowly through loading to selected host', (
-    tester,
-  ) async {
-    final resolver = XboardDomainResolver(
-      transport: _GateDomainTransport(
-        config: {
-          'domains': [
-            {
-              'url': 'https://primary.example.com',
-              'weight': 10,
-              'enabled': true,
-            },
-          ],
-        },
-        healthyHosts: {'primary.example.com'},
-      ),
-      store: _GateDomainStore(),
-      hasNetworkConnection: () async => true,
-    );
+  testWidgets(
+    'route banner progresses slowly through loading to selected host',
+    (tester) async {
+      final resolver = XboardDomainResolver(
+        transport: _GateDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://primary.example.com',
+                'weight': 10,
+                'enabled': true,
+              },
+            ],
+          },
+          healthyHosts: {'primary.example.com'},
+        ),
+        store: _GateDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
 
-    await _pumpGate(
-      tester,
-      const XboardSessionState.unauthenticated(),
-      domainResolver: resolver,
-    );
+      await _pumpGate(
+        tester,
+        const XboardSessionState.unauthenticated(),
+        domainResolver: resolver,
+      );
 
-    expect(find.text('Loading system route configuration...'), findsOneWidget);
+      expect(
+        find.text('Loading system route configuration...'),
+        findsOneWidget,
+      );
 
-    await tester.pump(const Duration(milliseconds: 650));
-    await tester.pump();
-    expect(find.text('Checking available sign-in domains...'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump();
+      expect(
+        find.text('Checking available sign-in domains...'),
+        findsOneWidget,
+      );
 
-    await tester.pump(const Duration(milliseconds: 650));
-    await tester.pump();
-    expect(find.text('Sign-in domain: primary.example.com'), findsOneWidget);
-  });
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump();
+      expect(find.text('Sign-in domain: primary.example.com'), findsOneWidget);
+    },
+  );
 
   testWidgets('route banner shows fallback and offline states', (tester) async {
     final fallbackResolver = XboardDomainResolver(
@@ -299,41 +411,42 @@ void main() {
     expect(find.text('Sign-in domain: second.example.com'), findsOneWidget);
   });
 
-  testWidgets('disposing login view mid-animation cancels pacing timers cleanly', (
-    tester,
-  ) async {
-    final resolver = XboardDomainResolver(
-      transport: _GateDomainTransport(
-        config: {
-          'domains': [
-            {
-              'url': 'https://primary.example.com',
-              'weight': 10,
-              'enabled': true,
-            },
-          ],
-        },
-        healthyHosts: {'primary.example.com'},
-      ),
-      store: _GateDomainStore(),
-      hasNetworkConnection: () async => true,
-    );
+  testWidgets(
+    'disposing login view mid-animation cancels pacing timers cleanly',
+    (tester) async {
+      final resolver = XboardDomainResolver(
+        transport: _GateDomainTransport(
+          config: {
+            'domains': [
+              {
+                'url': 'https://primary.example.com',
+                'weight': 10,
+                'enabled': true,
+              },
+            ],
+          },
+          healthyHosts: {'primary.example.com'},
+        ),
+        store: _GateDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
 
-    await _pumpGate(
-      tester,
-      const XboardSessionState.unauthenticated(),
-      domainResolver: resolver,
-    );
-    await _pumpGate(
-      tester,
-      XboardSessionState.authenticated(
-        XboardSession(token: 'token', account: _account()),
-      ),
-      domainResolver: resolver,
-    );
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.byKey(const Key('child')), findsOneWidget);
-  });
+      await _pumpGate(
+        tester,
+        const XboardSessionState.unauthenticated(),
+        domainResolver: resolver,
+      );
+      await _pumpGate(
+        tester,
+        XboardSessionState.authenticated(
+          XboardSession(token: 'token', account: _account()),
+        ),
+        domainResolver: resolver,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byKey(const Key('child')), findsOneWidget);
+    },
+  );
 
   testWidgets('renders specific network and gateway error messages', (
     tester,
@@ -502,10 +615,7 @@ void main() {
         find.text('Loading system route configuration...'),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('xboard-login-route-refresh')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('xboard-login-route-refresh')), findsNothing);
 
       await _pumpGate(
         tester,
@@ -522,7 +632,10 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 650));
       await tester.pump();
-      expect(find.text('Checking available sign-in domains...'), findsOneWidget);
+      expect(
+        find.text('Checking available sign-in domains...'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('child')), findsNothing);
 
       await tester.pump(const Duration(milliseconds: 650));
@@ -534,6 +647,8 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('child')), findsOneWidget);
       expect(hangingProbe.isCompleted, isFalse);
+      await tester.pump(const Duration(seconds: 5));
+      expect(resolver.unhealthyHosts, contains('slow.example.com'));
     },
   );
 
@@ -596,7 +711,11 @@ Future<void> _pumpGate(
       transport: _GateDomainTransport(
         config: {
           'domains': [
-            {'url': 'https://default.example.com', 'weight': 10, 'enabled': true},
+            {
+              'url': 'https://default.example.com',
+              'weight': 10,
+              'enabled': true,
+            },
           ],
         },
         healthyHosts: {'default.example.com'},
@@ -703,4 +822,43 @@ XboardAccount _account() {
     effectiveTransferEnable: 0,
     effectiveRemainingTraffic: 0,
   );
+}
+
+class _FailedStart extends CoreAction {
+  @override
+  Future<void> startCore() async => throw StateError('fixture startup failed');
+}
+
+class _Controller extends XboardSessionController {
+  @override
+  void runtimeFailed(String token) {
+    state = const XboardSessionState.unavailable(
+      XboardApiException(message: 'runtime_failed'),
+    );
+  }
+
+  int submissions = 0;
+  Completer<bool>? pending;
+  void finish() {
+    state = build();
+    pending!.complete(true);
+  }
+
+  XboardSessionStatus get status => state.status;
+  void reset() => state = const XboardSessionState.unauthenticated();
+  @override
+  XboardSessionState build() => XboardSessionState.authenticated(
+    XboardSession(token: 'fixture', account: _account()),
+  );
+  @override
+  Future<bool> login(
+    String email,
+    String password, {
+    LoginVerificationResult? verification,
+  }) async {
+    submissions++;
+    state = XboardSessionState.authenticating(email);
+    if (pending != null) return pending!.future;
+    return false;
+  }
 }

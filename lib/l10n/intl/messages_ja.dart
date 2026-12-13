@@ -566,6 +566,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "logLevel": MessageLookupByLibrary.simpleMessage("ログレベル"),
     "logcat": MessageLookupByLibrary.simpleMessage("ログキャット"),
     "logcatDesc": MessageLookupByLibrary.simpleMessage("無効化するとログエントリを非表示"),
+    "loginAccountSuspended": MessageLookupByLibrary.simpleMessage(
+      "アカウントは停止されています。サポートにお問い合わせください。",
+    ),
+    "loginCleanupFailed": MessageLookupByLibrary.simpleMessage(
+      "ログアウト処理が完了しませんでした。端末のセッションと接続を確認してください。",
+    ),
     "loginErrorBadGateway": m19,
     "loginErrorConnectionRefused": m20,
     "loginErrorConnectionReset": m21,
@@ -586,6 +592,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginErrorResponseTimeout": m27,
     "loginErrorServerError": m28,
     "loginErrorSslFailed": m29,
+    "loginRevokeFailed": MessageLookupByLibrary.simpleMessage(
+      "端末でログアウトしました。サーバー側でのセッション終了を端末管理で確認してください。",
+    ),
     "loginRouteFallback": m30,
     "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
       "システム回線設定を読み込み中...",
@@ -598,6 +607,18 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "loginRouteRefresh": MessageLookupByLibrary.simpleMessage("回線を再検出"),
     "loginRouteSelected": m31,
+    "loginRuntimeFailed": MessageLookupByLibrary.simpleMessage(
+      "ネットワークコアを起動できませんでした。保存したセッションで再試行してください。",
+    ),
+    "loginSessionExpired": MessageLookupByLibrary.simpleMessage(
+      "セッションの有効期限が切れました。再度ログインしてください。",
+    ),
+    "loginTimedOut": MessageLookupByLibrary.simpleMessage(
+      "タイムアウトしました。接続を確認して再試行してください。",
+    ),
+    "loginVerificationRequired": MessageLookupByLibrary.simpleMessage(
+      "ログインには本人確認が必要です。",
+    ),
     "logs": MessageLookupByLibrary.simpleMessage("ログ"),
     "logsDesc": MessageLookupByLibrary.simpleMessage("実行ログ"),
     "logsTest": MessageLookupByLibrary.simpleMessage("ログテスト"),

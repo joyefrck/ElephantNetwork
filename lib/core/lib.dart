@@ -109,8 +109,21 @@ class CoreLib extends CoreHandlerInterface {
   @override
   Future<bool> stopListener() async {
     final serviceStopped = await service?.stop() ?? false;
+    if (!_connectedCompleter.isCompleted) return serviceStopped;
     final listenerStopped = await super.stopListener();
     return serviceStopped && listenerStopped;
+  }
+
+  @override
+  Future<void> resetTraffic() async {
+    if (!_connectedCompleter.isCompleted) return;
+    await super.resetTraffic();
+  }
+
+  @override
+  Future<String> clearEffect(int profileId) async {
+    if (_connectedCompleter.isCompleted) return super.clearEffect(profileId);
+    return clearLocalProfileEffect(profileId);
   }
 
   @override

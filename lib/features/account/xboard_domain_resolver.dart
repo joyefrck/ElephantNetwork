@@ -156,11 +156,7 @@ class PreferencesXboardDomainStore
   Future<void> writeCandidates(List<XboardDomainCandidate> candidates) async {
     final encoded = jsonEncode([
       for (final item in candidates)
-        {
-          'url': item.url,
-          'weight': item.weight,
-          'healthPath': item.healthPath,
-        },
+        {'url': item.url, 'weight': item.weight, 'healthPath': item.healthPath},
     ]);
     await (await SharedPreferences.getInstance()).setString(
       _candidatesKey,
@@ -209,6 +205,7 @@ class XboardDomainResolver {
     bool force = false,
     Set<String> excludedBaseUrls = const {},
   }) async {
+    if (!force && _activeResolve != null) return _activeResolve!;
     if (!force && _current != null) {
       if (_state.value.phase == XboardDomainResolutionPhase.selected) {
         return _current!;
@@ -218,7 +215,6 @@ class XboardDomainResolver {
         return _current!;
       }
     }
-    if (!force && _activeResolve != null) return _activeResolve!;
     final future = _resolve(excludedBaseUrls);
     _activeResolve = future;
     try {
@@ -239,7 +235,7 @@ class XboardDomainResolver {
     );
     final cached = _normalize(await _readCachedUrl());
     final fallback = cached ?? _normalize(XboardConfig.baseUrl)!;
-    if (await _hasNetworkConnection() == false) {
+    if (await _connectivity() == false) {
       if (generation == _generation) {
         _current = fallback;
         _lastResolvedAt = DateTime.now();
@@ -288,7 +284,7 @@ class XboardDomainResolver {
       }
       return winner.candidate.url;
     }
-    final connected = await _hasNetworkConnection();
+    final connected = await _connectivity();
     if (generation == _generation) {
       _current = fallback;
       _lastResolvedAt = DateTime.now();
@@ -380,9 +376,9 @@ class XboardDomainResolver {
   Future<_Probe> _runProbe(XboardDomainCandidate candidate) async {
     final stopwatch = Stopwatch()..start();
     try {
-      final available = await _transport.probe(
-        Uri.parse(candidate.url).resolve(candidate.healthPath),
-      );
+      final available = await _transport
+          .probe(Uri.parse(candidate.url).resolve(candidate.healthPath))
+          .timeout(const Duration(seconds: 5));
       stopwatch.stop();
       return _Probe(candidate, available, stopwatch.elapsedMilliseconds);
     } catch (_) {
@@ -391,9 +387,17 @@ class XboardDomainResolver {
     }
   }
 
+  Future<bool?> _connectivity() async {
+    try {
+      return await _hasNetworkConnection().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String?> _readCachedUrl() async {
     try {
-      return await _store.read();
+      return await _store.read().timeout(const Duration(seconds: 1));
     } catch (_) {
       return null;
     }
@@ -401,7 +405,7 @@ class XboardDomainResolver {
 
   Future<void> _writeCachedUrl(String value) async {
     try {
-      await _store.write(value);
+      await _store.write(value).timeout(const Duration(seconds: 1));
     } catch (_) {}
   }
 
@@ -484,7 +488,9 @@ class XboardDomainResolver {
     final store = _store;
     if (store is XboardDomainCandidatesStore) {
       try {
-        return await (store as XboardDomainCandidatesStore).readCandidates();
+        return await (store as XboardDomainCandidatesStore)
+            .readCandidates()
+            .timeout(const Duration(seconds: 1));
       } catch (_) {
         return const [];
       }
@@ -498,9 +504,9 @@ class XboardDomainResolver {
     final store = _store;
     if (store is XboardDomainCandidatesStore) {
       try {
-        await (store as XboardDomainCandidatesStore).writeCandidates(
-          candidates,
-        );
+        await (store as XboardDomainCandidatesStore)
+            .writeCandidates(candidates)
+            .timeout(const Duration(seconds: 1));
       } catch (_) {}
     }
   }

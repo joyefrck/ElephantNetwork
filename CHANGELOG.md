@@ -1,3 +1,10 @@
+## v3.0.3
+
+- Return to sign-in when a saved session expires during startup. Keep saved credentials on temporary network errors and offer a retry.
+- Prevent duplicate sign-in requests and close account pages when a session ends. Sign-out requests revocation of the current device session only.
+- Keep managed subscriptions isolated between accounts and discard unusable updates.
+- Redact subscription URLs and authorization details in application logs.
+
 ## v3.0.0
 
 - Return real addresses for domestic domains instead of fake-ip addresses so banking, music and live-streaming apps no longer flag managed subscriptions as proxied; domestic domains resolve through domestic DNS.

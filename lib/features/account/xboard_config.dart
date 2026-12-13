@@ -22,6 +22,8 @@ class XboardConfig {
     (url: 'https://www.elephant111.org', weight: 30),
   ];
   static const loginPath = '/api/v1/passport/auth/login';
+  static const sessionsPath = '/api/v1/user/getActiveSession';
+  static const revokeSessionPath = '/api/v1/user/removeActiveSession';
   static const userInfoPath = '/api/v1/user/info';
   static const subscribeInfoPath = '/api/v1/user/getSubscribe';
   static const quickLoginPath = '/api/v1/passport/auth/getQuickLoginUrl';

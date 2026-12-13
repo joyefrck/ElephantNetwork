@@ -98,9 +98,30 @@ class ApplicationState extends ConsumerState<Application> {
 
   void _autoUpdateProfilesTask() {
     _autoUpdateProfilesTaskTimer = Timer(const Duration(minutes: 20), () async {
-      await ref.read(xboardSessionControllerProvider.notifier).refresh();
-      await ref.read(profilesActionProvider.notifier).autoUpdateProfiles();
-      _autoUpdateProfilesTask();
+      try {
+        final controller = ref.read(xboardSessionControllerProvider.notifier);
+        if (!await controller.refresh() || !mounted || !ref.read(initProvider)) {
+          return;
+        }
+        final profile = ref.read(currentProfileProvider);
+        final due =
+            profile?.lastUpdateDate
+                ?.add(profile.autoUpdateDuration)
+                .isBeforeNow ??
+            true;
+        if (profile == null ||
+            profile.source == ProfileSource.xboard &&
+                profile.autoUpdate &&
+                due) {
+          await controller.syncManagedProfile();
+        }
+        if (mounted &&
+            ref.read(xboardSessionControllerProvider).isAuthenticated) {
+          await ref.read(profilesActionProvider.notifier).autoUpdateProfiles();
+        }
+      } finally {
+        if (mounted) _autoUpdateProfilesTask();
+      }
     });
   }
 

@@ -497,6 +497,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "logLevel": MessageLookupByLibrary.simpleMessage("日志等级"),
     "logcat": MessageLookupByLibrary.simpleMessage("日志捕获"),
     "logcatDesc": MessageLookupByLibrary.simpleMessage("禁用将会隐藏日志入口"),
+    "loginAccountSuspended": MessageLookupByLibrary.simpleMessage(
+      "账号已被停用，请联系客服。",
+    ),
+    "loginCleanupFailed": MessageLookupByLibrary.simpleMessage(
+      "本机退出清理未完成，请检查设备会话和网络连接。",
+    ),
     "loginErrorBadGateway": m19,
     "loginErrorConnectionRefused": m20,
     "loginErrorConnectionReset": m21,
@@ -517,6 +523,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginErrorResponseTimeout": m27,
     "loginErrorServerError": m28,
     "loginErrorSslFailed": m29,
+    "loginRevokeFailed": MessageLookupByLibrary.simpleMessage(
+      "已在本机退出，未能确认服务器已撤销本次会话。请在账号的设备管理中检查。",
+    ),
     "loginRouteFallback": m30,
     "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
       "正在加载系统线路配置...",
@@ -527,6 +536,14 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginRouteProbing": MessageLookupByLibrary.simpleMessage("正在检测可用登录域名..."),
     "loginRouteRefresh": MessageLookupByLibrary.simpleMessage("重新检测线路"),
     "loginRouteSelected": m31,
+    "loginRuntimeFailed": MessageLookupByLibrary.simpleMessage(
+      "网络内核启动失败。请重试，已保存的登录信息会保留。",
+    ),
+    "loginSessionExpired": MessageLookupByLibrary.simpleMessage("登录已失效，请重新登录。"),
+    "loginTimedOut": MessageLookupByLibrary.simpleMessage("操作超时，请检查网络后重试。"),
+    "loginVerificationRequired": MessageLookupByLibrary.simpleMessage(
+      "需要完成人机验证后才能登录。",
+    ),
     "logs": MessageLookupByLibrary.simpleMessage("日志"),
     "logsDesc": MessageLookupByLibrary.simpleMessage("运行日志"),
     "logsTest": MessageLookupByLibrary.simpleMessage("日志测试"),

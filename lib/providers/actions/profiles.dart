@@ -22,7 +22,9 @@ class ProfilesAction extends _$ProfilesAction {
     await clearEffect(id);
     final currentProfileId = ref.read(currentProfileIdProvider);
     if (currentProfileId == id) {
-      final profiles = ref.read(profilesProvider);
+      final profiles = ref
+          .read(profilesProvider)
+          .where((p) => p.source == ProfileSource.user);
       if (profiles.isNotEmpty) {
         final updateId = profiles.first.id;
         ref.read(currentProfileIdProvider.notifier).value = updateId;
@@ -35,7 +37,9 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<void> autoUpdateProfiles() async {
     for (final profile in ref.read(profilesProvider)) {
-      if (!profile.autoUpdate) continue;
+      if (profile.source == ProfileSource.xboard || !profile.autoUpdate) {
+        continue;
+      }
       final isNotNeedUpdate = profile.lastUpdateDate
           ?.add(profile.autoUpdateDuration)
           .isBeforeNow;
@@ -45,17 +49,15 @@ class ProfilesAction extends _$ProfilesAction {
       try {
         await updateProfile(profile);
       } catch (e) {
-        final message = profile.source == ProfileSource.xboard
-            ? XboardRedaction.text(e)
-            : e.toString();
-        commonPrint.log(message, logLevel: LogLevel.warning);
+        commonPrint.log(e.toString(), logLevel: LogLevel.warning);
       }
     }
   }
 
   Future<void> putProfile(Profile profile) {
     final operation = ref.read(profilesProvider.notifier).put(profile);
-    if (ref.read(currentProfileIdProvider) == null) {
+    if (profile.source != ProfileSource.xboard &&
+        ref.read(currentProfileIdProvider) == null) {
       ref.read(currentProfileIdProvider.notifier).value = profile.id;
     }
     return operation;
@@ -63,13 +65,19 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<void> updateProfiles() async {
     for (final profile in ref.read(profilesProvider)) {
-      if (profile.type != ProfileType.url) continue;
+      if (profile.source == ProfileSource.xboard ||
+          profile.type != ProfileType.url) {
+        continue;
+      }
       await updateProfile(profile);
     }
   }
 
   Future<Profile> importProfileData(Profile profile, Uint8List bytes) {
     return dataMutationQueue.run(() async {
+      if (profile.source == ProfileSource.xboard) {
+        throw StateError('managed_profile_import');
+      }
       final prepared = ref.read(profilesProvider).optimizeLabel(profile);
       final next = await commitProfileData(
         database: database,
@@ -114,6 +122,7 @@ class ProfilesAction extends _$ProfilesAction {
   );
 
   Future<void> updateProfile(Profile profile, {bool showLoading = false}) {
+    if (profile.source == ProfileSource.xboard) return Future.value();
     return dataMutationQueue.run(
       () => _updateProfile(profile, showLoading: showLoading),
     );

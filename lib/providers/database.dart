@@ -61,6 +61,14 @@ class Profiles extends _$Profiles {
     );
   }
 
+  void restoreManagedProfile(int id, Profile? previous) {
+    if (previous == null) {
+      state = state.where((profile) => profile.id != id).toList();
+    } else {
+      acceptCommitted(previous);
+    }
+  }
+
   void acceptCommitted(Profile profile) {
     state = state.copyAndPut(profile, (item) => item.id == profile.id);
   }

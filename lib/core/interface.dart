@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
@@ -7,6 +8,13 @@ import 'package:fl_clash/features/diagnostics/diagnostics_models.dart';
 
 import 'desktop/model.dart';
 import 'method.dart';
+
+Future<String> clearLocalProfileEffect(int profileId) async {
+  if (profileId <= 0) return 'invalid profile id';
+  final path = await appPath.getProvidersDirPath(profileId.toString());
+  await Directory(path).safeDelete(recursive: true);
+  return '';
+}
 
 mixin CoreInterface {
   Future<RouteStamp> watchRoute(bool watch);
