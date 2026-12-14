@@ -92,27 +92,29 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m30(host) => "回線確認に失敗、現在のドメイン：${host}";
 
-  static String m31(host) => "ログインドメイン：${host}";
+  static String m31(host) => "手動選択：${host}";
 
-  static String m32(count) => "${count}分前";
+  static String m32(host) => "ログインドメイン：${host}";
 
-  static String m33(count) => "${count}ヶ月前";
+  static String m33(count) => "${count}分前";
 
-  static String m34(label) => "まだ${label}はありません";
+  static String m34(count) => "${count}ヶ月前";
 
-  static String m35(label) => "${label}は数字でなければなりません";
+  static String m35(label) => "まだ${label}はありません";
 
-  static String m36(label) => "${label} は 1024 から 49151 の間でなければなりません";
+  static String m36(label) => "${label}は数字でなければなりません";
 
-  static String m37(count) => "${count} 秒";
+  static String m37(label) => "${label} は 1024 から 49151 の間でなければなりません";
 
-  static String m38(count) => "${count} 項目が選択されています";
+  static String m38(count) => "${count} 秒";
 
-  static String m39(label) => "${label}はURLである必要があります";
+  static String m39(count) => "${count} 項目が選択されています";
 
-  static String m40(version, build) => "v${version}（ビルド ${build}）";
+  static String m40(label) => "${label}はURLである必要があります";
 
-  static String m41(count) => "${count}年前";
+  static String m41(version, build) => "v${version}（ビルド ${build}）";
+
+  static String m42(count) => "${count}年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -595,18 +597,33 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginRevokeFailed": MessageLookupByLibrary.simpleMessage(
       "端末でログアウトしました。サーバー側でのセッション終了を端末管理で確認してください。",
     ),
+    "loginRouteAuto": MessageLookupByLibrary.simpleMessage("自動選択"),
+    "loginRouteChecking": MessageLookupByLibrary.simpleMessage("確認中"),
+    "loginRouteChoose": MessageLookupByLibrary.simpleMessage("切り替え"),
+    "loginRouteDns": MessageLookupByLibrary.simpleMessage("DNS 解決失敗"),
+    "loginRouteFailed": MessageLookupByLibrary.simpleMessage("接続不可"),
     "loginRouteFallback": m30,
+    "loginRouteHint": MessageLookupByLibrary.simpleMessage(
+      "確認に失敗したドメインも選択できます。自動選択に戻すまで選択内容が保存されます。",
+    ),
     "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
       "システム回線設定を読み込み中...",
     ),
+    "loginRouteManual": m31,
     "loginRouteOffline": MessageLookupByLibrary.simpleMessage(
       "インターネット未接続のためドメインを検出できません",
     ),
+    "loginRoutePicker": MessageLookupByLibrary.simpleMessage("ログインドメイン"),
     "loginRouteProbing": MessageLookupByLibrary.simpleMessage(
       "利用可能なログインドメインを確認中...",
     ),
+    "loginRouteProxy": MessageLookupByLibrary.simpleMessage("プロキシエラー"),
     "loginRouteRefresh": MessageLookupByLibrary.simpleMessage("回線を再検出"),
-    "loginRouteSelected": m31,
+    "loginRouteRefused": MessageLookupByLibrary.simpleMessage("接続拒否"),
+    "loginRouteReset": MessageLookupByLibrary.simpleMessage("接続中断"),
+    "loginRouteSelected": m32,
+    "loginRouteTls": MessageLookupByLibrary.simpleMessage("TLS 検証失敗"),
+    "loginRouteUntested": MessageLookupByLibrary.simpleMessage("未確認"),
     "loginRuntimeFailed": MessageLookupByLibrary.simpleMessage(
       "ネットワークコアを起動できませんでした。保存したセッションで再試行してください。",
     ),
@@ -638,10 +655,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "minimizeOnExitDesc": MessageLookupByLibrary.simpleMessage(
       "システムの終了イベントを変更",
     ),
-    "minutesAgo": m32,
+    "minutesAgo": m33,
     "mixedPort": MessageLookupByLibrary.simpleMessage("混合ポート"),
     "mode": MessageLookupByLibrary.simpleMessage("モード"),
-    "monthsAgo": m33,
+    "monthsAgo": m34,
     "more": MessageLookupByLibrary.simpleMessage("詳細"),
     "name": MessageLookupByLibrary.simpleMessage("名前"),
     "nameserver": MessageLookupByLibrary.simpleMessage("ネームサーバー"),
@@ -680,8 +697,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "nullProfileDesc": MessageLookupByLibrary.simpleMessage(
       "プロファイルがありません。追加してください",
     ),
-    "nullTip": m34,
-    "numberTip": m35,
+    "nullTip": m35,
+    "numberTip": m36,
     "onDemand": MessageLookupByLibrary.simpleMessage("On Demand"),
     "onDemandDesc": MessageLookupByLibrary.simpleMessage(
       "Configure the program running state for specific scenarios",
@@ -728,7 +745,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "port": MessageLookupByLibrary.simpleMessage("ポート"),
     "portConflictTip": MessageLookupByLibrary.simpleMessage("別のポートを入力してください"),
-    "portTip": m36,
+    "portTip": m37,
     "preferH3Desc": MessageLookupByLibrary.simpleMessage("DOHのHTTP/3を優先使用"),
     "prerequisites": MessageLookupByLibrary.simpleMessage("Prerequisites"),
     "pressKeyboard": MessageLookupByLibrary.simpleMessage("キーボードを押してください"),
@@ -986,7 +1003,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("検索"),
     "seconds": MessageLookupByLibrary.simpleMessage("秒"),
-    "secondsCount": m37,
+    "secondsCount": m38,
     "selectAll": MessageLookupByLibrary.simpleMessage("すべて選択"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("プロキシを選択"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage(
@@ -999,7 +1016,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "selectSubRule": MessageLookupByLibrary.simpleMessage("サブルールを選択してください"),
     "selected": MessageLookupByLibrary.simpleMessage("選択済み"),
-    "selectedCountTitle": m38,
+    "selectedCountTitle": m39,
     "serviceAvailability": MessageLookupByLibrary.simpleMessage("サービス利用可否"),
     "serviceUnavailable": MessageLookupByLibrary.simpleMessage(
       "Elephant Network に接続できません",
@@ -1153,14 +1170,14 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("アップロード"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
     "urlDesc": MessageLookupByLibrary.simpleMessage("URL経由でプロファイルを取得"),
-    "urlTip": m39,
+    "urlTip": m40,
     "useAnotherAccount": MessageLookupByLibrary.simpleMessage("別のアカウントを使用"),
     "useHosts": MessageLookupByLibrary.simpleMessage("ホストを使用"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("システムホストを使用"),
     "used": MessageLookupByLibrary.simpleMessage("使用済み"),
     "userAgent": MessageLookupByLibrary.simpleMessage("ユーザーエージェント"),
     "value": MessageLookupByLibrary.simpleMessage("値"),
-    "versionWithBuild": m40,
+    "versionWithBuild": m41,
     "view": MessageLookupByLibrary.simpleMessage("表示"),
     "vpnConfigChangeDetected": MessageLookupByLibrary.simpleMessage(
       "VPN設定の変更が検出されました",
@@ -1174,7 +1191,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "内蔵ブラウザを利用できないため、システムブラウザで開きました。",
     ),
     "whitelistMode": MessageLookupByLibrary.simpleMessage("ホワイトリストモード"),
-    "yearsAgo": m41,
+    "yearsAgo": m42,
     "zh_CN": MessageLookupByLibrary.simpleMessage("簡体字中国語"),
   };
 }

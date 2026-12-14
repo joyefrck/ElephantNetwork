@@ -98,29 +98,31 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m30(host) => "Проверка не пройдена, используется: ${host}";
 
-  static String m31(host) => "Домен входа: ${host}";
+  static String m31(host) => "Вручную — ${host}";
 
-  static String m32(count) =>
-      "${Intl.plural(count, one: '${count} минута назад', few: '${count} минуты назад', many: '${count} минут назад', other: '${count} минуты назад')}";
+  static String m32(host) => "Домен входа: ${host}";
 
   static String m33(count) =>
+      "${Intl.plural(count, one: '${count} минута назад', few: '${count} минуты назад', many: '${count} минут назад', other: '${count} минуты назад')}";
+
+  static String m34(count) =>
       "${Intl.plural(count, one: '${count} месяц назад', few: '${count} месяца назад', many: '${count} месяцев назад', other: '${count} месяца назад')}";
 
-  static String m34(label) => "${label} пока отсутствуют";
+  static String m35(label) => "${label} пока отсутствуют";
 
-  static String m35(label) => "${label} должно быть числом";
+  static String m36(label) => "${label} должно быть числом";
 
-  static String m36(label) => "${label} должен быть числом от 1024 до 49151";
+  static String m37(label) => "${label} должен быть числом от 1024 до 49151";
 
-  static String m37(count) => "${count} секунд";
+  static String m38(count) => "${count} секунд";
 
-  static String m38(count) => "Выбрано ${count} элементов";
+  static String m39(count) => "Выбрано ${count} элементов";
 
-  static String m39(label) => "${label} должен быть URL";
+  static String m40(label) => "${label} должен быть URL";
 
-  static String m40(version, build) => "v${version} (сборка ${build})";
+  static String m41(version, build) => "v${version} (сборка ${build})";
 
-  static String m41(count) =>
+  static String m42(count) =>
       "${Intl.plural(count, one: '${count} год назад', few: '${count} года назад', many: '${count} лет назад', other: '${count} года назад')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
@@ -750,20 +752,39 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginRevokeFailed": MessageLookupByLibrary.simpleMessage(
       "Выполнен выход на этом устройстве. Проверьте завершение сеанса на сервере в списке устройств.",
     ),
+    "loginRouteAuto": MessageLookupByLibrary.simpleMessage("Автовыбор"),
+    "loginRouteChecking": MessageLookupByLibrary.simpleMessage("Проверка"),
+    "loginRouteChoose": MessageLookupByLibrary.simpleMessage("Сменить"),
+    "loginRouteDns": MessageLookupByLibrary.simpleMessage("Ошибка DNS"),
+    "loginRouteFailed": MessageLookupByLibrary.simpleMessage("Недоступен"),
     "loginRouteFallback": m30,
+    "loginRouteHint": MessageLookupByLibrary.simpleMessage(
+      "Можно выбрать домен, даже если проверка не удалась. Выбор сохраняется до возврата к автовыбору.",
+    ),
     "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
       "Загрузка конфигурации маршрутов...",
     ),
+    "loginRouteManual": m31,
     "loginRouteOffline": MessageLookupByLibrary.simpleMessage(
       "Нет подключения к сети, не удалось выбрать домен",
     ),
+    "loginRoutePicker": MessageLookupByLibrary.simpleMessage("Домен для входа"),
     "loginRouteProbing": MessageLookupByLibrary.simpleMessage(
       "Проверка доступных доменов входа...",
     ),
+    "loginRouteProxy": MessageLookupByLibrary.simpleMessage("Ошибка прокси"),
     "loginRouteRefresh": MessageLookupByLibrary.simpleMessage(
       "Перепроверить маршрут",
     ),
-    "loginRouteSelected": m31,
+    "loginRouteRefused": MessageLookupByLibrary.simpleMessage(
+      "Отказ в подключении",
+    ),
+    "loginRouteReset": MessageLookupByLibrary.simpleMessage(
+      "Соединение сброшено",
+    ),
+    "loginRouteSelected": m32,
+    "loginRouteTls": MessageLookupByLibrary.simpleMessage("Ошибка TLS"),
+    "loginRouteUntested": MessageLookupByLibrary.simpleMessage("Не проверен"),
     "loginRuntimeFailed": MessageLookupByLibrary.simpleMessage(
       "Не удалось запустить сетевое ядро. Повторите попытку с сохранённым сеансом.",
     ),
@@ -807,10 +828,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "minimizeOnExitDesc": MessageLookupByLibrary.simpleMessage(
       "Изменить стандартное событие выхода из системы",
     ),
-    "minutesAgo": m32,
+    "minutesAgo": m33,
     "mixedPort": MessageLookupByLibrary.simpleMessage("Смешанный порт"),
     "mode": MessageLookupByLibrary.simpleMessage("Режим"),
-    "monthsAgo": m33,
+    "monthsAgo": m34,
     "more": MessageLookupByLibrary.simpleMessage("Еще"),
     "name": MessageLookupByLibrary.simpleMessage("Имя"),
     "nameserver": MessageLookupByLibrary.simpleMessage("Сервер имен"),
@@ -865,8 +886,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "nullProfileDesc": MessageLookupByLibrary.simpleMessage(
       "Нет профиля, пожалуйста, добавьте профиль",
     ),
-    "nullTip": m34,
-    "numberTip": m35,
+    "nullTip": m35,
+    "numberTip": m36,
     "onDemand": MessageLookupByLibrary.simpleMessage("On Demand"),
     "onDemandDesc": MessageLookupByLibrary.simpleMessage(
       "Configure the program running state for specific scenarios",
@@ -927,7 +948,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "portConflictTip": MessageLookupByLibrary.simpleMessage(
       "Введите другой порт",
     ),
-    "portTip": m36,
+    "portTip": m37,
     "preferH3Desc": MessageLookupByLibrary.simpleMessage(
       "Приоритетное использование HTTP/3 для DOH",
     ),
@@ -1245,7 +1266,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("Поиск"),
     "seconds": MessageLookupByLibrary.simpleMessage("Секунд"),
-    "secondsCount": m37,
+    "secondsCount": m38,
     "selectAll": MessageLookupByLibrary.simpleMessage("Выбрать все"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Выбрать прокси"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage(
@@ -1262,7 +1283,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Пожалуйста, выберите подправило",
     ),
     "selected": MessageLookupByLibrary.simpleMessage("Выбрано"),
-    "selectedCountTitle": m38,
+    "selectedCountTitle": m39,
     "serviceAvailability": MessageLookupByLibrary.simpleMessage(
       "Доступность сервисов",
     ),
@@ -1476,7 +1497,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "urlDesc": MessageLookupByLibrary.simpleMessage(
       "Получить профиль через URL",
     ),
-    "urlTip": m39,
+    "urlTip": m40,
     "useAnotherAccount": MessageLookupByLibrary.simpleMessage(
       "Использовать другой аккаунт",
     ),
@@ -1487,7 +1508,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "used": MessageLookupByLibrary.simpleMessage("Использовано"),
     "userAgent": MessageLookupByLibrary.simpleMessage("User-Agent"),
     "value": MessageLookupByLibrary.simpleMessage("Значение"),
-    "versionWithBuild": m40,
+    "versionWithBuild": m41,
     "view": MessageLookupByLibrary.simpleMessage("Просмотр"),
     "vpnConfigChangeDetected": MessageLookupByLibrary.simpleMessage(
       "Обнаружено изменение конфигурации VPN",
@@ -1507,7 +1528,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "whitelistMode": MessageLookupByLibrary.simpleMessage(
       "Режим белого списка",
     ),
-    "yearsAgo": m41,
+    "yearsAgo": m42,
     "zh_CN": MessageLookupByLibrary.simpleMessage("Упрощенный китайский"),
   };
 }

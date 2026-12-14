@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fl_clash/features/account/account.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -371,6 +372,121 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'choose a failed domain, keep the form and switch back to automatic',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(340, 580));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var online = false;
+      final resolver = XboardDomainResolver(
+        transport: _AsyncGateDomainTransport(
+          config: {},
+          onProbe: (uri) async {
+            if (uri.host == 'dx.elphantroute.com') {
+              if (online) return true;
+              throw const SocketException(
+                'lookup',
+                osError: OSError('lookup', 11001),
+              );
+            }
+            if (uri.host == 'dx.elephant111.org') {
+              throw const HandshakeException('handshake');
+            }
+            return false;
+          },
+        ),
+        store: _GateDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      await resolver.resolve();
+      await _pumpGate(
+        tester,
+        const XboardSessionState.unauthenticated(),
+        domainResolver: resolver,
+      );
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'a@example.invalid',
+      );
+      final picker = find.byKey(const Key('xboard-login-route-picker'));
+      await tester.ensureVisible(picker);
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(EditableText),
+        ),
+        findsNothing,
+      );
+      expect(find.text('DNS lookup failed'), findsOneWidget);
+      expect(find.text('TLS check failed'), findsOneWidget);
+      await tester.tap(find.text('dx.elephant111.org'));
+      await tester.pumpAndSettle();
+      expect(find.text('Manual: dx.elephant111.org'), findsOneWidget);
+      expect(find.text('a@example.invalid'), findsOneWidget);
+      online = true;
+      await tester.tap(find.byKey(const Key('xboard-login-route-refresh')));
+      await tester.pumpAndSettle();
+      expect(resolver.manualUrl, 'https://dx.elephant111.org');
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Automatic'));
+      await tester.pumpAndSettle();
+      expect(resolver.manualUrl, isNull);
+      expect(find.text('Sign-in domain: dx.elphantroute.com'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'manual choice is available before probes finish or when offline',
+    (tester) async {
+      final pending = Completer<bool>();
+      final resolver = XboardDomainResolver(
+        transport: _AsyncGateDomainTransport(
+          config: {},
+          onProbe: (_) => pending.future,
+        ),
+        store: _GateDomainStore(),
+        hasNetworkConnection: () async => true,
+      );
+      await _pumpGate(
+        tester,
+        const XboardSessionState.unauthenticated(),
+        domainResolver: resolver,
+      );
+      final picker = find.byKey(const Key('xboard-login-route-picker'));
+      await tester.tap(picker);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('dx.elephant111.org'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Manual: dx.elephant111.org'), findsOneWidget);
+      expect(resolver.choices.value.any((choice) => choice.checking), isTrue);
+      pending.complete(true);
+      await tester.pumpAndSettle();
+      expect(resolver.current, 'https://dx.elephant111.org');
+
+      final offline = XboardDomainResolver(
+        transport: _GateDomainTransport(config: {}, healthyHosts: {}),
+        store: _GateDomainStore(),
+        hasNetworkConnection: () async => false,
+      );
+      await offline.resolve();
+      await _pumpGate(
+        tester,
+        const XboardSessionState.unauthenticated(),
+        domainResolver: offline,
+      );
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('dx.elphantroute.com'));
+      await tester.pumpAndSettle();
+      expect(offline.manualUrl, 'https://dx.elphantroute.com');
+    },
+  );
 
   testWidgets('tapping refresh re-runs domain detection and updates host', (
     tester,

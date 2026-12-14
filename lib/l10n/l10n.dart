@@ -5829,6 +5829,131 @@ class AppLocalizations {
     );
   }
 
+  /// `Switch`
+  String get loginRouteChoose {
+    return Intl.message('Switch', name: 'loginRouteChoose', desc: '', args: []);
+  }
+
+  /// `Sign-in domain`
+  String get loginRoutePicker {
+    return Intl.message(
+      'Sign-in domain',
+      name: 'loginRoutePicker',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Automatic`
+  String get loginRouteAuto {
+    return Intl.message(
+      'Automatic',
+      name: 'loginRouteAuto',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Manual: {host}`
+  String loginRouteManual(Object host) {
+    return Intl.message(
+      'Manual: $host',
+      name: 'loginRouteManual',
+      desc: '',
+      args: [host],
+    );
+  }
+
+  /// `You can select a domain even if its check failed. Your choice is saved until you switch back to Automatic.`
+  String get loginRouteHint {
+    return Intl.message(
+      'You can select a domain even if its check failed. Your choice is saved until you switch back to Automatic.',
+      name: 'loginRouteHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Checking`
+  String get loginRouteChecking {
+    return Intl.message(
+      'Checking',
+      name: 'loginRouteChecking',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Not checked`
+  String get loginRouteUntested {
+    return Intl.message(
+      'Not checked',
+      name: 'loginRouteUntested',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `DNS lookup failed`
+  String get loginRouteDns {
+    return Intl.message(
+      'DNS lookup failed',
+      name: 'loginRouteDns',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `TLS check failed`
+  String get loginRouteTls {
+    return Intl.message(
+      'TLS check failed',
+      name: 'loginRouteTls',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connection refused`
+  String get loginRouteRefused {
+    return Intl.message(
+      'Connection refused',
+      name: 'loginRouteRefused',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connection reset`
+  String get loginRouteReset {
+    return Intl.message(
+      'Connection reset',
+      name: 'loginRouteReset',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Proxy error`
+  String get loginRouteProxy {
+    return Intl.message(
+      'Proxy error',
+      name: 'loginRouteProxy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Unreachable`
+  String get loginRouteFailed {
+    return Intl.message(
+      'Unreachable',
+      name: 'loginRouteFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Re-detect route`
   String get loginRouteRefresh {
     return Intl.message(

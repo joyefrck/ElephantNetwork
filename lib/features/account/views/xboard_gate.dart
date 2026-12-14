@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'login_verification.dart';
+import 'xboard_domain_picker.dart';
 
 class XboardGate extends ConsumerStatefulWidget {
   const XboardGate({super.key, required this.child});
@@ -667,6 +668,13 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
 
   void _onResolverChanged() {
     if (!mounted) return;
+    if (widget.resolver.manualUrl != null) {
+      _pacingTimer?.cancel();
+      _pulseController.stop();
+      setState(() => _displayStage = 2);
+      _scheduleSettledIfNeeded();
+      return;
+    }
     final resolving = widget.resolver.state.isResolving;
     if (resolving) {
       _settleTimer?.cancel();
@@ -688,11 +696,16 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
     }
   }
 
+  Future<void> _pickRoute() async {
+    FocusScope.of(context).unfocus();
+    await showDialog<void>(
+      context: context,
+      builder: (_) => XboardDomainPicker(resolver: widget.resolver),
+    );
+  }
+
   void _refreshRoute() {
-    setState(() {
-      _startPacing();
-    });
-    unawaited(widget.resolver.resolve(force: true));
+    unawaited(widget.resolver.refresh());
   }
 
   bool get _isDisplayingLoading =>
@@ -729,6 +742,13 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
           Uri.tryParse(widget.resolver.current)?.host ??
           XboardConfig.baseUrl;
       switch (state.phase) {
+        case XboardDomainResolutionPhase.manual:
+          backgroundColor = const Color(0xFFEFF6FF);
+          borderColor = const Color(0xFFD3E6FA);
+          dotColor = const Color(0xFF347BC6);
+          textColor = const Color(0xFF20578C);
+          label = l10n.loginRouteManual(host);
+          textKey = ValueKey('route-manual-$host');
         case XboardDomainResolutionPhase.selected:
           backgroundColor = const Color(0xFFEEF9F3);
           borderColor = const Color(0xFFC8EBD7);
@@ -762,6 +782,44 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
       }
     }
 
+    final status = Row(
+      children: [
+        _buildIndicator(dotColor),
+        const SizedBox(width: 8),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 420),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.18),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              );
+            },
+            child: Align(
+              key: textKey,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                style: context.textTheme.bodySmall?.copyWith(
+                  color: textColor,
+                  fontSize: 12,
+                  height: 1.35,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
     return AnimatedContainer(
       key: const Key('xboard-login-route-banner'),
       duration: const Duration(milliseconds: 420),
@@ -772,66 +830,82 @@ class _XboardLoginRouteBannerState extends State<_XboardLoginRouteBanner>
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: borderColor),
       ),
-      child: Row(
-        children: [
-          _buildIndicator(dotColor),
-          const SizedBox(width: 8),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 420),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) {
-                return FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.18),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
+      child: widget.showRefresh
+          ? LayoutBuilder(
+              builder: (context, constraints) {
+                final actions = _routeActions(textColor);
+                if (constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(300)) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [status, actions],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: status),
+                    const SizedBox(width: 4),
+                    actions,
+                  ],
                 );
               },
-              child: Align(
-                key: textKey,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.bodySmall?.copyWith(
-                    color: textColor,
-                    fontSize: 12,
-                    height: 1.35,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
+            )
+          : status,
+    );
+  }
+
+  Widget _routeActions(Color textColor) {
+    final l10n = context.appLocalizations;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextButton(
+          key: const Key('xboard-login-route-picker'),
+          onPressed: widget.busy ? null : _pickRoute,
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF146344),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: const Size(0, 36),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          if (widget.showRefresh) ...[
-            const SizedBox(width: 4),
-            IconButton(
+          child: Text(l10n.loginRouteChoose),
+        ),
+        ValueListenableBuilder(
+          valueListenable: widget.resolver.choices,
+          builder: (context, choices, _) {
+            final checking =
+                widget.resolver.manualUrl != null &&
+                choices.any((choice) => choice.checking);
+            final disabled = _isDisplayingLoading || widget.busy || checking;
+            return IconButton(
               key: const Key('xboard-login-route-refresh'),
               tooltip: l10n.loginRouteRefresh,
-              iconSize: 16,
+              iconSize: 18,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-              visualDensity: VisualDensity.compact,
-              onPressed: _isDisplayingLoading || widget.busy
-                  ? null
-                  : _refreshRoute,
-              icon: Icon(
-                Icons.refresh_rounded,
-                color: _isDisplayingLoading || widget.busy
-                    ? textColor.withValues(alpha: 0.4)
-                    : textColor,
-              ),
-            ),
-          ],
-        ],
-      ),
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              onPressed: disabled ? null : _refreshRoute,
+              icon: checking
+                  ? SizedBox.square(
+                      dimension: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: textColor,
+                      ),
+                    )
+                  : Icon(
+                      Icons.refresh_rounded,
+                      color: disabled
+                          ? textColor.withValues(alpha: 0.4)
+                          : textColor,
+                    ),
+            );
+          },
+        ),
+      ],
     );
   }
 

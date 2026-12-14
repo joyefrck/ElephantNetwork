@@ -1,29 +1,11 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 
 import 'xboard_config.dart';
 import 'xboard_domain_resolver.dart';
 import 'xboard_models.dart';
+import 'xboard_network_error.dart';
 
-enum XboardApiFailureKind {
-  noNetwork,
-  dnsLookupFailed,
-  connectionTimeout,
-  responseTimeout,
-  localProxyFailed,
-  connectionRefused,
-  connectionReset,
-  sslHandshakeFailed,
-  gatewayBadGateway,
-  gatewayUnavailable,
-  gatewayTimeout,
-  gatewayError,
-  serverError,
-  rateLimited,
-  networkUnavailable,
-  requestFailed,
-}
+export 'xboard_network_error.dart' show XboardApiFailureKind;
 
 abstract interface class XboardTransport {
   Future<Object?> request(
@@ -100,7 +82,9 @@ class DioXboardTransport implements XboardTransport {
         }
         return response.data;
       } on DioException catch (error) {
-        if (attempt != 0 || !_canRetry(method, path, error)) {
+        if (_domainResolver.manualUrl != null ||
+            attempt != 0 ||
+            !_canRetry(method, path, error)) {
           throw await _apiException(error);
         }
         final next = await _domainResolver.resolve(
@@ -133,7 +117,7 @@ class DioXboardTransport implements XboardTransport {
     if (method.toUpperCase() != 'POST' || path != XboardConfig.loginPath) {
       return false;
     }
-    if (_isConnectionResetError(error.error)) return false;
+    if (isXboardConnectionReset(error.error)) return false;
     return const {
       DioExceptionType.connectionTimeout,
       DioExceptionType.connectionError,
@@ -209,71 +193,17 @@ class DioXboardTransport implements XboardTransport {
       }
       return _statusCodeException(statusCode, host: host);
     }
-    final underlying = error.error;
-    if (await _hasNetworkConnection() == false ||
-        _isNoNetworkError(underlying)) {
-      return XboardApiException(
-        message: 'network_unavailable',
-        failureKind: XboardApiFailureKind.noNetwork,
-        host: host,
-      );
-    }
-    if (error.type == DioExceptionType.badCertificate ||
-        _isSslError(underlying)) {
-      return XboardApiException(
-        message: 'network_unavailable',
-        failureKind: XboardApiFailureKind.sslHandshakeFailed,
-        host: host,
-      );
-    }
-    if (_isDnsLookupError(underlying)) {
-      return XboardApiException(
-        message: 'network_unavailable',
-        failureKind: XboardApiFailureKind.dnsLookupFailed,
-        host: host,
-      );
-    }
-    if (_isConnectionRefusedError(underlying)) {
-      return XboardApiException(
-        message: 'network_unavailable',
-        failureKind: _isLoopbackSocketError(underlying)
-            ? XboardApiFailureKind.localProxyFailed
-            : XboardApiFailureKind.connectionRefused,
-        host: host,
-      );
-    }
-    if (_isConnectionResetError(underlying)) {
-      return XboardApiException(
-        message: 'network_unavailable',
-        failureKind: XboardApiFailureKind.connectionReset,
-        host: host,
-      );
-    }
-    if (error.type == DioExceptionType.connectionTimeout) {
-      return XboardApiException(
-        message: 'connection_timeout',
-        failureKind: XboardApiFailureKind.connectionTimeout,
-        host: host,
-      );
-    }
-    if (error.type == DioExceptionType.sendTimeout ||
-        error.type == DioExceptionType.receiveTimeout) {
-      return XboardApiException(
-        message: 'connection_timeout',
-        failureKind: XboardApiFailureKind.responseTimeout,
-        host: host,
-      );
-    }
-    if (error.type == DioExceptionType.connectionError) {
-      return XboardApiException(
-        message: 'network_unavailable',
-        failureKind: XboardApiFailureKind.networkUnavailable,
-        host: host,
-      );
-    }
+    final failure = await _hasNetworkConnection() == false
+        ? XboardApiFailureKind.noNetwork
+        : classifyXboardNetworkError(error);
     return XboardApiException(
-      message: 'request_failed',
-      failureKind: XboardApiFailureKind.requestFailed,
+      message: switch (failure) {
+        XboardApiFailureKind.connectionTimeout ||
+        XboardApiFailureKind.responseTimeout => 'connection_timeout',
+        XboardApiFailureKind.requestFailed => 'request_failed',
+        _ => 'network_unavailable',
+      },
+      failureKind: failure,
       host: host,
     );
   }
@@ -328,104 +258,6 @@ class DioXboardTransport implements XboardTransport {
       );
     }
     return XboardApiException(statusCode: statusCode, host: host);
-  }
-
-  bool _isNoNetworkError(Object? error) {
-    final details = _socketDetails(error);
-    final code = details.$1;
-    final text = details.$2;
-    if (code != null &&
-        const {
-          50,
-          51,
-          65,
-          100,
-          101,
-          113,
-          1231,
-          10050,
-          10051,
-          10065,
-        }.contains(code)) {
-      return true;
-    }
-    return text.contains('network is unreachable') ||
-        text.contains('no route to host') ||
-        text.contains('network is down') ||
-        text.contains('software caused connection abort');
-  }
-
-  bool _isSslError(Object? error) {
-    if (error is HandshakeException || error is TlsException) return true;
-    final text = (error?.toString() ?? '').toLowerCase();
-    return text.contains('certificate_verify_failed') ||
-        text.contains('handshake_failure') ||
-        text.contains('wrong_version_number') ||
-        text.contains('tlsv1') ||
-        text.contains('ssl');
-  }
-
-  bool _isDnsLookupError(Object? error) {
-    final details = _socketDetails(error);
-    final code = details.$1;
-    final text = details.$2;
-    if (code != null && const {7, 8, 11001, 11002, 11004}.contains(code)) {
-      return true;
-    }
-    return text.contains('failed host lookup') ||
-        text.contains('name or service not known') ||
-        text.contains('nodename nor servname') ||
-        text.contains('temporary failure in name resolution') ||
-        text.contains('no address associated with hostname') ||
-        text.contains('getaddrinfo');
-  }
-
-  bool _isConnectionRefusedError(Object? error) {
-    final details = _socketDetails(error);
-    final code = details.$1;
-    final text = details.$2;
-    if (code != null && const {61, 111, 10061}.contains(code)) {
-      return true;
-    }
-    return text.contains('connection refused');
-  }
-
-  bool _isLoopbackSocketError(Object? error) {
-    if (error is SocketException) {
-      final address = error.address;
-      if (address != null && address.isLoopback) return true;
-    }
-    final text = (error?.toString() ?? '').toLowerCase();
-    return text.contains('127.0.0.1') ||
-        text.contains('localhost') ||
-        text.contains('::1');
-  }
-
-  bool _isConnectionResetError(Object? error) {
-    final details = _socketDetails(error);
-    final code = details.$1;
-    final text = details.$2;
-    if (code != null && const {54, 104, 10053, 10054}.contains(code)) {
-      return true;
-    }
-    return text.contains('connection reset') ||
-        text.contains('connection closed before full header') ||
-        text.contains('broken pipe') ||
-        text.contains('connection terminated during handshake') ||
-        text.contains('unexpected eof');
-  }
-
-  (int?, String) _socketDetails(Object? error) {
-    if (error is SocketException) {
-      final code = error.osError?.errorCode;
-      final text = '${error.message} ${error.osError?.message ?? ''}'
-          .toLowerCase();
-      return (code, text);
-    }
-    if (error is HttpException) {
-      return (null, error.message.toLowerCase());
-    }
-    return (null, (error?.toString() ?? '').toLowerCase());
   }
 }
 

@@ -304,17 +304,11 @@ class RiverpodXboardManagedProfileGateway
 
   List<Uri> _subscriptionCandidates(Uri subscription) {
     final resolver = _resolver;
-    final state = resolver.state;
-    final healthyBaseUrls = resolver.healthyBaseUrls.isNotEmpty
-        ? resolver.healthyBaseUrls
-        : [
-            if (state.phase == XboardDomainResolutionPhase.selected &&
-                state.selectedUrl != null)
-              state.selectedUrl!,
-          ];
+    final manual = resolver.manualUrl;
+    final baseUrls = manual == null ? resolver.healthyBaseUrls : [manual];
     final alternates = <Uri>[];
     final seen = <String>{subscription.toString()};
-    for (final baseUrl in healthyBaseUrls) {
+    for (final baseUrl in baseUrls) {
       final resolvedUri = Uri.tryParse(baseUrl);
       if (resolvedUri == null ||
           resolvedUri.scheme != 'https' ||
@@ -334,12 +328,11 @@ class RiverpodXboardManagedProfileGateway
     if (alternates.isEmpty) {
       return [subscription];
     }
-    final defaultHost = Uri.tryParse(XboardConfig.baseUrl)?.host;
     final deprioritizeOriginal =
+        manual != null ||
         resolver.unhealthyHosts.contains(subscription.host) ||
-        (defaultHost != null &&
-            defaultHost.isNotEmpty &&
-            subscription.host == defaultHost);
+        subscription.host == Uri.parse(XboardConfig.baseUrl).host ||
+        subscription.host == Uri.parse(XboardConfig.legacyBaseUrl).host;
     if (deprioritizeOriginal) {
       return [...alternates, subscription];
     }

@@ -493,6 +493,16 @@ void main() {
             _account,
           );
       expect(requestedHosts, ['other.example.com', 'healthy.example.com']);
+
+      requestedHosts.clear();
+      await resolver.selectManual('https://backup.example.com');
+      await container
+          .read(gatewayProvider)
+          .reconcile(
+            Uri.parse('${XboardConfig.legacyBaseUrl}/s/short-token'),
+            _account,
+          );
+      expect(requestedHosts, ['backup.example.com']);
     },
   );
 

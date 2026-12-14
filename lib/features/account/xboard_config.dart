@@ -3,8 +3,9 @@ class XboardConfig {
 
   static const baseUrl = String.fromEnvironment(
     'XBOARD_BASE_URL',
-    defaultValue: 'https://www.elephant111.org',
+    defaultValue: 'https://dx.elphantroute.com',
   );
+  static const legacyBaseUrl = 'https://www.elephant111.org';
   static const domainConfigUrl = String.fromEnvironment(
     'XBOARD_DOMAIN_CONFIG_URL',
     defaultValue: 'https://www.elephant-ipcheck.com/api/domains',
@@ -15,11 +16,11 @@ class XboardConfig {
   );
   static const fallbackDomains = <({String url, int weight})>[
     (url: 'https://dx.elphantroute.com', weight: 90),
+    (url: 'https://dx.elephant111.org', weight: 80),
     (url: 'https://www.elephant223.com', weight: 60),
     (url: 'https://www.elphantroute.com', weight: 50),
     (url: 'https://www.elephant111.com', weight: 50),
-    (url: 'https://dx.elephant111.org', weight: 40),
-    (url: 'https://www.elephant111.org', weight: 30),
+    (url: legacyBaseUrl, weight: 30),
   ];
   static const loginPath = '/api/v1/passport/auth/login';
   static const sessionsPath = '/api/v1/user/getActiveSession';

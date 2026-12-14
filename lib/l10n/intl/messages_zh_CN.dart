@@ -85,27 +85,29 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m30(host) => "线路检测未通过，当前使用：${host}";
 
-  static String m31(host) => "当前登录域名：${host}";
+  static String m31(host) => "手动选择：${host}";
 
-  static String m32(count) => "${count} 分钟前";
+  static String m32(host) => "当前登录域名：${host}";
 
-  static String m33(count) => "${count} 个月前";
+  static String m33(count) => "${count} 分钟前";
 
-  static String m34(label) => "暂无${label}";
+  static String m34(count) => "${count} 个月前";
 
-  static String m35(label) => "${label}必须为数字";
+  static String m35(label) => "暂无${label}";
 
-  static String m36(label) => "${label} 必须在 1024 到 49151 之间";
+  static String m36(label) => "${label}必须为数字";
 
-  static String m37(count) => "${count} 秒";
+  static String m37(label) => "${label} 必须在 1024 到 49151 之间";
 
-  static String m38(count) => "已选择 ${count} 项";
+  static String m38(count) => "${count} 秒";
 
-  static String m39(label) => "${label}必须为URL";
+  static String m39(count) => "已选择 ${count} 项";
 
-  static String m40(version, build) => "v${version}（构建号 ${build}）";
+  static String m40(label) => "${label}必须为URL";
 
-  static String m41(count) => "${count} 年前";
+  static String m41(version, build) => "v${version}（构建号 ${build}）";
+
+  static String m42(count) => "${count} 年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -526,16 +528,31 @@ class MessageLookup extends MessageLookupByLibrary {
     "loginRevokeFailed": MessageLookupByLibrary.simpleMessage(
       "已在本机退出，未能确认服务器已撤销本次会话。请在账号的设备管理中检查。",
     ),
+    "loginRouteAuto": MessageLookupByLibrary.simpleMessage("自动选择"),
+    "loginRouteChecking": MessageLookupByLibrary.simpleMessage("检测中"),
+    "loginRouteChoose": MessageLookupByLibrary.simpleMessage("切换域名"),
+    "loginRouteDns": MessageLookupByLibrary.simpleMessage("DNS 解析失败"),
+    "loginRouteFailed": MessageLookupByLibrary.simpleMessage("无法连接"),
     "loginRouteFallback": m30,
+    "loginRouteHint": MessageLookupByLibrary.simpleMessage(
+      "检测失败的域名也可以选。手动选择后，客户端会记住该域名，直到你切回自动选择。",
+    ),
     "loginRouteLoadingConfig": MessageLookupByLibrary.simpleMessage(
       "正在加载系统线路配置...",
     ),
+    "loginRouteManual": m31,
     "loginRouteOffline": MessageLookupByLibrary.simpleMessage(
       "当前未连接网络，暂无法检测登录域名",
     ),
+    "loginRoutePicker": MessageLookupByLibrary.simpleMessage("选择登录域名"),
     "loginRouteProbing": MessageLookupByLibrary.simpleMessage("正在检测可用登录域名..."),
+    "loginRouteProxy": MessageLookupByLibrary.simpleMessage("本地代理异常"),
     "loginRouteRefresh": MessageLookupByLibrary.simpleMessage("重新检测线路"),
-    "loginRouteSelected": m31,
+    "loginRouteRefused": MessageLookupByLibrary.simpleMessage("连接被拒绝"),
+    "loginRouteReset": MessageLookupByLibrary.simpleMessage("连接中断"),
+    "loginRouteSelected": m32,
+    "loginRouteTls": MessageLookupByLibrary.simpleMessage("TLS 校验失败"),
+    "loginRouteUntested": MessageLookupByLibrary.simpleMessage("未检测"),
     "loginRuntimeFailed": MessageLookupByLibrary.simpleMessage(
       "网络内核启动失败。请重试，已保存的登录信息会保留。",
     ),
@@ -561,10 +578,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "min": MessageLookupByLibrary.simpleMessage("最小"),
     "minimizeOnExit": MessageLookupByLibrary.simpleMessage("退出时最小化"),
     "minimizeOnExitDesc": MessageLookupByLibrary.simpleMessage("修改系统默认退出事件"),
-    "minutesAgo": m32,
+    "minutesAgo": m33,
     "mixedPort": MessageLookupByLibrary.simpleMessage("混合端口"),
     "mode": MessageLookupByLibrary.simpleMessage("模式"),
-    "monthsAgo": m33,
+    "monthsAgo": m34,
     "more": MessageLookupByLibrary.simpleMessage("更多"),
     "name": MessageLookupByLibrary.simpleMessage("名称"),
     "nameserver": MessageLookupByLibrary.simpleMessage("域名服务器"),
@@ -595,8 +612,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "none": MessageLookupByLibrary.simpleMessage("无"),
     "notSelectedTip": MessageLookupByLibrary.simpleMessage("当前代理组无法选中"),
     "nullProfileDesc": MessageLookupByLibrary.simpleMessage("没有配置文件,请先添加配置文件"),
-    "nullTip": m34,
-    "numberTip": m35,
+    "nullTip": m35,
+    "numberTip": m36,
     "onDemand": MessageLookupByLibrary.simpleMessage("按需运行"),
     "onDemandDesc": MessageLookupByLibrary.simpleMessage("配置程序特定场景运行状态"),
     "onlyIcon": MessageLookupByLibrary.simpleMessage("仅图标"),
@@ -635,7 +652,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "port": MessageLookupByLibrary.simpleMessage("端口"),
     "portConflictTip": MessageLookupByLibrary.simpleMessage("请输入不同的端口"),
-    "portTip": m36,
+    "portTip": m37,
     "preferH3Desc": MessageLookupByLibrary.simpleMessage("优先使用DOH的http/3"),
     "prerequisites": MessageLookupByLibrary.simpleMessage("前置条件"),
     "pressKeyboard": MessageLookupByLibrary.simpleMessage("请按下按键"),
@@ -849,7 +866,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("搜索"),
     "seconds": MessageLookupByLibrary.simpleMessage("秒"),
-    "secondsCount": m37,
+    "secondsCount": m38,
     "selectAll": MessageLookupByLibrary.simpleMessage("全选"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("选择代理"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage("选择代理集"),
@@ -858,7 +875,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "selectSplitStrategy": MessageLookupByLibrary.simpleMessage("请选择分流策略"),
     "selectSubRule": MessageLookupByLibrary.simpleMessage("请选择子规则"),
     "selected": MessageLookupByLibrary.simpleMessage("已选择"),
-    "selectedCountTitle": m38,
+    "selectedCountTitle": m39,
     "serviceAvailability": MessageLookupByLibrary.simpleMessage("服务可用性"),
     "serviceUnavailable": MessageLookupByLibrary.simpleMessage("暂时无法连接大象网络"),
     "settings": MessageLookupByLibrary.simpleMessage("设置"),
@@ -988,14 +1005,14 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("上传"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
     "urlDesc": MessageLookupByLibrary.simpleMessage("通过URL获取配置文件"),
-    "urlTip": m39,
+    "urlTip": m40,
     "useAnotherAccount": MessageLookupByLibrary.simpleMessage("使用其他账号"),
     "useHosts": MessageLookupByLibrary.simpleMessage("使用Hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("使用系统Hosts"),
     "used": MessageLookupByLibrary.simpleMessage("已用"),
     "userAgent": MessageLookupByLibrary.simpleMessage("用户代理"),
     "value": MessageLookupByLibrary.simpleMessage("值"),
-    "versionWithBuild": m40,
+    "versionWithBuild": m41,
     "view": MessageLookupByLibrary.simpleMessage("查看"),
     "vpnConfigChangeDetected": MessageLookupByLibrary.simpleMessage(
       "检测到VPN相关配置改动",
@@ -1009,7 +1026,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "内置浏览器不可用，已改用系统浏览器打开。",
     ),
     "whitelistMode": MessageLookupByLibrary.simpleMessage("白名单模式"),
-    "yearsAgo": m41,
+    "yearsAgo": m42,
     "zh_CN": MessageLookupByLibrary.simpleMessage("中文简体"),
   };
 }

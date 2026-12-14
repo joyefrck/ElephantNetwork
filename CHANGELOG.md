@@ -1,5 +1,6 @@
 ## v3.0.3
 
+- Windows build 30005 lets you select any listed sign-in domain, see individual check results, and keep your choice until you switch back to automatic selection.
 - Return to sign-in when a saved session expires during startup. Keep saved credentials on temporary network errors and offer a retry.
 - Prevent duplicate sign-in requests and close account pages when a session ends. Sign-out requests revocation of the current device session only.
 - Keep managed subscriptions isolated between accounts and discard unusable updates.

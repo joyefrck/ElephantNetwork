@@ -1561,6 +1561,199 @@ void main() {
   });
 
   group('XboardDomainResolver', () {
+    test(
+      'manual domain survives late probes and directs login and account calls',
+      () async {
+        final slow = Completer<bool>();
+        final store = _MemoryDomainStore();
+        final resolver = XboardDomainResolver(
+          transport: _AsyncProbeDomainTransport(
+            config: {
+              'domains': [
+                {'url': 'https://slow.invalid'},
+                {'url': 'https://manual.invalid'},
+              ],
+            },
+            onProbe: (uri) =>
+                uri.host == 'slow.invalid' ? slow.future : Future.value(false),
+          ),
+          store: store,
+          hasNetworkConnection: () async => true,
+        );
+        final automatic = resolver.resolve();
+        await pumpEventQueue();
+        expect(
+          () => resolver.selectManual('https://unlisted.invalid'),
+          throwsArgumentError,
+        );
+        await resolver.selectManual('https://manual.invalid');
+        expect(await resolver.resolve(force: true), 'https://manual.invalid');
+        slow.complete(true);
+        expect(await automatic, 'https://manual.invalid');
+        expect(store.value, isNull);
+        final hosts = <String>[];
+        final dio = Dio()
+          ..httpClientAdapter = _ResponseAdapter((options) {
+            hosts.add(options.uri.host);
+            if (options.uri.path == XboardConfig.loginPath) {
+              return _jsonResponse({
+                'data': {'auth_data': 'fixture'},
+              });
+            }
+            return ResponseBody.fromString('Busy', 502);
+          });
+        final transport = DioXboardTransport(
+          dio: dio,
+          domainResolver: resolver,
+        );
+        await transport.request('POST', XboardConfig.loginPath);
+        await expectLater(
+          transport.request('GET', XboardConfig.userInfoPath),
+          throwsA(isA<XboardApiException>()),
+        );
+        expect(hosts, ['manual.invalid', 'manual.invalid']);
+        expect(await resolver.useAutomatic(), 'https://slow.invalid');
+        expect(resolver.manualUrl, isNull);
+        expect(store.value, 'https://slow.invalid');
+      },
+    );
+
+    test(
+      'all failures use the new default without persisting a failed probe',
+      () async {
+        final store = _MemoryDomainStore();
+        final resolver = XboardDomainResolver(
+          transport: _FakeDomainTransport(config: {}, healthyHosts: {}),
+          store: store,
+          hasNetworkConnection: () async => true,
+        );
+        expect(await resolver.resolve(), 'https://dx.elphantroute.com');
+        expect(store.value, isNull);
+        store.value = 'https://www.elephant111.org';
+        expect(
+          await resolver.resolve(force: true),
+          'https://dx.elphantroute.com',
+        );
+        expect(resolver.choices.value, hasLength(6));
+      },
+    );
+
+    test(
+      'manual selection persists separately and refresh never unlocks it',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        XboardDomainResolver create() => XboardDomainResolver(
+          transport: _FakeDomainTransport(
+            config: {},
+            healthyHosts: {'dx.elphantroute.com'},
+          ),
+          hasNetworkConnection: () async => true,
+        );
+        final resolver = create();
+        await resolver.resolve();
+        const choice = 'https://dx.elephant111.org';
+        await resolver.selectManual(choice);
+        final restored = create();
+        expect(await restored.resolve(), choice);
+        await restored.refresh();
+        expect(restored.manualUrl, choice);
+        expect(
+          await PreferencesXboardDomainStore().read(),
+          'https://dx.elphantroute.com',
+        );
+        await restored.useAutomatic();
+        expect(await create().resolve(), 'https://dx.elphantroute.com');
+      },
+    );
+
+    test(
+      'Windows probes even if the adapter reports no internet and shows per-host errors',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final dio = Dio()
+          ..httpClientAdapter = _ResponseAdapter((options) {
+            if (options.uri.path == '/api/domains') return _jsonResponse({});
+            switch (options.uri.host) {
+              case 'dx.elphantroute.com':
+                return _jsonResponse({'ok': true});
+              case 'dx.elephant111.org':
+                throw const SocketException(
+                  'lookup',
+                  osError: OSError('lookup', 11001),
+                );
+              case 'www.elephant111.org':
+                throw const HandshakeException('handshake');
+              case 'www.elephant111.com':
+                throw const SocketException(
+                  'time',
+                  osError: OSError('time', 10060),
+                );
+              default:
+                return ResponseBody.fromString('Busy', 503);
+            }
+          });
+        final resolver = XboardDomainResolver(
+          transport: DioXboardDomainTransport(dio: dio),
+          store: _MemoryDomainStore(),
+          hasNetworkConnection: () async => false,
+        );
+        expect(await resolver.resolve(), 'https://dx.elphantroute.com');
+        expect(resolver.state.phase, XboardDomainResolutionPhase.selected);
+        await pumpEventQueue();
+        final results = {
+          for (final c in resolver.choices.value)
+            Uri.parse(c.candidate.url).host: c,
+        };
+        expect(
+          results['dx.elephant111.org']?.failure,
+          XboardApiFailureKind.dnsLookupFailed,
+        );
+        expect(
+          results['www.elephant111.org']?.failure,
+          XboardApiFailureKind.sslHandshakeFailed,
+        );
+        expect(
+          results['www.elephant111.com']?.failure,
+          XboardApiFailureKind.connectionTimeout,
+        );
+        expect(results['www.elphantroute.com']?.statusCode, 503);
+      },
+    );
+
+    test(
+      'the picker only accepts enabled HTTPS origins from the current list',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = PreferencesXboardDomainStore();
+        await store.writeManual('https://removed.invalid');
+        await store.write('https://removed.invalid');
+        final resolver = XboardDomainResolver(
+          transport: _FakeDomainTransport(
+            config: {
+              'domains': [
+                {'url': 'https://removed.invalid', 'enabled': false},
+                {'url': 'http://plain.invalid'},
+                {'url': 'https://user@unsafe.invalid'},
+                {'url': 'https://unsafe.invalid/path'},
+                {'url': 'https://active.invalid/'},
+              ],
+            },
+            healthyHosts: {'active.invalid'},
+          ),
+          store: store,
+          hasNetworkConnection: () async => true,
+        );
+        expect(await resolver.resolve(), 'https://active.invalid');
+        expect(resolver.manualUrl, isNull);
+        expect(
+          resolver.choices.value.single.candidate.url,
+          'https://active.invalid',
+        );
+        expect(await store.readManual(), isNull);
+      },
+    );
+
     test('selects the highest-weight healthy HTTPS candidate', () async {
       final store = _MemoryDomainStore();
       final transport = _FakeDomainTransport(
@@ -1631,6 +1824,8 @@ void main() {
         'https://backup.example.com',
       );
       expect(store.value, 'https://backup.example.com');
+      await resolver.selectManual('https://primary.example.com');
+      expect(resolver.current, 'https://primary.example.com');
     });
 
     test('emits loading, probing, and selected resolution phases', () async {
